@@ -6,9 +6,10 @@ import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
 import { requireOrgSession, requireSuperAdmin } from "@/core/auth/session";
 import { audit } from "@/core/audit";
-import { assignableRoles } from "@/core/permissions";
+import { PLAN_SEATS, assignableRoles } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
 import { siteUrl } from "@/core/site-url";
+import { inviteMessage, inviteOrLink } from "./invite";
 
 
 /* ---------- Super Admin ---------- */
@@ -32,21 +33,17 @@ export async function createOrganization(_: FormState, form: FormData): Promise<
   const { name, plan, ownerEmail, ownerName } = parsed.data;
 
   const admin = createAdminClient();
-  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(ownerEmail, {
-    data: { full_name: ownerName },
-    redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
-  });
-  if (inviteError || !invited.user) {
-    return { error: "Não foi possível convidar esse e-mail. Ele já pode ter uma conta." };
-  }
+  const invited = await inviteOrLink(ownerEmail, ownerName, `${await siteUrl()}/auth/callback?next=/definir-senha`);
+  if (!invited.ok) return { error: invited.error };
 
   const { data: orgId, error } = await admin.rpc("create_organization", {
     org_name: name,
     org_plan: plan,
-    owner: invited.user.id,
+    owner: invited.userId,
   });
   if (error) {
-    await admin.auth.admin.deleteUser(invited.user.id); // desfaz o convite se a clínica não nasceu
+    // desfaz o convite se a clínica não nasceu (nunca apaga conta que já existia)
+    if (invited.mode !== "existing") await admin.auth.admin.deleteUser(invited.userId);
     return { error: "Não foi possível criar a clínica. Nada foi salvo." };
   }
 
@@ -59,7 +56,7 @@ export async function createOrganization(_: FormState, form: FormData): Promise<
     meta: { plan },
   });
   revalidatePath("/admin");
-  return { ok: `Clínica criada. Enviamos o convite para ${ownerEmail}.` };
+  return { ok: inviteMessage(invited, ownerEmail, "Clínica criada."), link: invited.link };
 }
 
 export async function setOrganizationStatus(form: FormData) {
@@ -101,24 +98,26 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
     return { error: "Você não pode atribuir esse papel." };
   }
 
+  // Confere a vaga antes de criar o convite, para não deixar conta órfã.
   const admin = createAdminClient();
-  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(parsed.data.email, {
-    data: { full_name: parsed.data.name },
-    redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
-  });
-  if (inviteError || !invited.user) {
-    return { error: "Não foi possível convidar esse e-mail. Ele pode já pertencer a outra clínica." };
-  }
+  const { count } = await admin.from("memberships").select("id", { count: "exact", head: true }).eq("organization_id", s.org.id);
+  if ((count ?? 0) >= PLAN_SEATS[s.org.plan]) return { error: "Limite de usuários do plano atingido. Remova alguém ou mude de plano." };
+
+  const invited = await inviteOrLink(parsed.data.email, parsed.data.name, `${await siteUrl()}/auth/callback?next=/definir-senha`);
+  if (!invited.ok) return { error: invited.error };
 
   const { error } = await admin
     .from("memberships")
-    .insert({ organization_id: s.org.id, user_id: invited.user.id, role: parsed.data.role });
+    .insert({ organization_id: s.org.id, user_id: invited.userId, role: parsed.data.role });
   if (error) {
-    await admin.auth.admin.deleteUser(invited.user.id);
+    if (invited.mode !== "existing") await admin.auth.admin.deleteUser(invited.userId);
     return {
-      error: error.message.includes("seat_limit_reached")
-        ? "Limite de usuários do plano atingido. Remova alguém ou mude de plano."
-        : "Não foi possível adicionar a pessoa.",
+      error:
+        error.code === "23505"
+          ? "Essa pessoa já faz parte da equipe."
+          : error.message.includes("seat_limit_reached")
+            ? "Limite de usuários do plano atingido. Remova alguém ou mude de plano."
+            : "Não foi possível adicionar a pessoa.",
     };
   }
 
@@ -127,11 +126,11 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
     actorId: s.userId,
     action: "member.invited",
     entity: "membership",
-    entityId: invited.user.id,
-    meta: { role: parsed.data.role },
+    entityId: invited.userId,
+    meta: { role: parsed.data.role, via: invited.mode },
   });
   revalidatePath("/equipe");
-  return { ok: `Convite enviado para ${parsed.data.email}.` };
+  return { ok: inviteMessage(invited, parsed.data.email, "Pessoa adicionada à equipe."), link: invited.link };
 }
 
 export async function removeMember(form: FormData) {

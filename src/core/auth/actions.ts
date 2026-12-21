@@ -5,7 +5,8 @@ import { z } from "zod";
 import { createClient } from "@/infrastructure/supabase/server";
 import { siteUrl } from "@/core/site-url";
 
-export type FormState = { error?: string; ok?: string } | undefined;
+/** Resultado dos formulários. `link`: endereço para a pessoa copiar e mandar (ex.: convite sem e-mail). */
+export type FormState = { error?: string; ok?: string; link?: string } | undefined;
 
 const email = z.string().trim().toLowerCase().email("Digite um e-mail válido.");
 

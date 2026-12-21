@@ -74,3 +74,10 @@ Autorizada pelo dono do produto ("Etapa 4 e 5 estão aprovados pode implementar"
 
 **NÃO executados:** troca real de mensagens com a Meta (falta app da Meta e número conectado); whatsapp.sql no Supabase de produção.
 **Pendências:** cadastrar app na Meta e variáveis na Vercel; token guardado sem criptografia própria (protegido por permissão de coluna) — avaliar Supabase Vault; mensagens de modelo (Etapa 08); mídia.
+
+## 2026-12-21 — Correção: convite de usuários falhava
+- Causa (log do Supabase Auth): `429 over_email_send_rate_limit`. O e-mail padrão do Supabase permite poucos envios por hora; a tela mostrava uma mensagem errada ("pode já pertencer a outra clínica").
+- Correção: src/core/organizations/invite.ts. Se o e-mail não sai, o sistema gera o link de convite e mostra na tela com "Copiar link" e "Enviar pelo WhatsApp" (src/shared/ui/copy-link.tsx). Pessoa que já tem conta é adicionada direto. Vaga do plano conferida antes de criar o convite. Mensagens de erro específicas.
+- Alterados: src/core/organizations/actions.ts (convidar membro e criar clínica), src/core/auth/actions.ts (FormState.link), src/shared/ui/form.tsx.
+- Testes: 4 novos (25 no total), typecheck e build passaram.
+- Solução definitiva para e-mail: SMTP próprio no Supabase (Authentication › Emails › SMTP Settings).

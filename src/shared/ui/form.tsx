@@ -2,6 +2,7 @@
 
 import { useActionState, type ReactNode } from "react";
 import type { FormState } from "@/core/auth/actions";
+import { CopyLink } from "./copy-link";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -34,6 +35,7 @@ export function Form({
           {state.ok}
         </p>
       )}
+      {state?.link && <CopyLink href={state.link} />}
       <button className={variant === "primary" ? "btn primary" : "btn"} type="submit" disabled={pending}>
         {pending ? "Aguarde…" : submit}
       </button>
