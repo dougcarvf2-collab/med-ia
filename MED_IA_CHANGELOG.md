@@ -46,3 +46,7 @@ Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido co
 ## 2026-12-21 — Produção: Supabase (São Paulo) e Vercel
 - Projeto Supabase criado; migrações 0001, 0002 e 0003 aplicadas. Deploy na Vercel concluído (https://med-ia-neon.vercel.app).
 - Criada supabase/migrations/0003_hardening.sql: tira das funções de gatilho a permissão de execução pela API e restringe as funções de RLS a usuários logados (alertas do Security Advisor). crm.sql passou com a 0003 no PostgreSQL local.
+
+## 2026-12-21 — Convites do painel do Supabase
+- Convites e recuperações do Supabase chegam com a sessão no fragmento do link (#access_token), que o servidor não recebe. Criados src/infrastructure/supabase/browser.ts e src/core/auth/link-session.tsx; a tela de login grava a sessão e leva para "Criar senha". Alterado src/app/login/page.tsx.
+- Testes: typecheck, 13 testes e build passaram. Fluxo com e-mail real não testado.
