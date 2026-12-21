@@ -38,3 +38,7 @@ Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido co
 
 **NÃO executados:** login real, Supabase real, navegador.
 **Pendências:** deploy depende do Supabase e da hospedagem do dono do produto; confirmação antes de excluir contato é só o botão (sem janela de confirmação).
+
+## 2026-12-21 — Endereço do site automático
+- Criado src/core/site-url.ts: links de convite e recuperação usam NEXT_PUBLIC_SITE_URL ou, sem ela (ou com localhost), o domínio em que o site foi acessado. Alterados src/core/auth/actions.ts e src/core/organizations/actions.ts.
+- Testes: typecheck e 13 testes passaram.

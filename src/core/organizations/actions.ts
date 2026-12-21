@@ -8,8 +8,8 @@ import { requireOrgSession, requireSuperAdmin } from "@/core/auth/session";
 import { audit } from "@/core/audit";
 import { assignableRoles } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
+import { siteUrl } from "@/core/site-url";
 
-const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL!;
 
 /* ---------- Super Admin ---------- */
 
@@ -34,7 +34,7 @@ export async function createOrganization(_: FormState, form: FormData): Promise<
   const admin = createAdminClient();
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(ownerEmail, {
     data: { full_name: ownerName },
-    redirectTo: `${siteUrl()}/auth/callback?next=/definir-senha`,
+    redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
   });
   if (inviteError || !invited.user) {
     return { error: "Não foi possível convidar esse e-mail. Ele já pode ter uma conta." };
@@ -104,7 +104,7 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
   const admin = createAdminClient();
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(parsed.data.email, {
     data: { full_name: parsed.data.name },
-    redirectTo: `${siteUrl()}/auth/callback?next=/definir-senha`,
+    redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
   });
   if (inviteError || !invited.user) {
     return { error: "Não foi possível convidar esse e-mail. Ele pode já pertencer a outra clínica." };

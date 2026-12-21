@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/infrastructure/supabase/server";
+import { siteUrl } from "@/core/site-url";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -33,7 +34,7 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
 
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(parsed.data, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=/definir-senha`,
+    redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
   });
   // Mesma resposta exista ou não a conta.
   return { ok: "Se houver uma conta para esse e-mail, enviamos um link para criar uma nova senha." };
