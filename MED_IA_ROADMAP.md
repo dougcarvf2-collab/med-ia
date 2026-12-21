@@ -1,0 +1,19 @@
+# MED.IA — Roadmap
+
+| # | Etapa | Status | Pagamento (orçamento R$ 6.000) |
+|---|---|---|---|
+| 01 | Design Thinking e descoberta | Em andamento | Planejamento e protótipo · 10% · R$ 600 |
+| 02 | Design System e protótipo | v1 entregue, aguardando validação | (incluso acima) |
+| 03 | Auditoria e arquitetura | Proposta escrita, aguardando aprovação | (incluso acima) |
+| 04 | Fundação: login, organizações, usuários, permissões, multi-tenant | Concluída no código: build, tipos e testes passam; falta rodar no seu Supabase e aprovar | 20% · R$ 1.200 |
+| 05 | CRM | Concluída no código: contatos, etiquetas, histórico, painel; testada; aguardando aprovação | 20% · R$ 1.200 (com atendimento) |
+| 06 | WhatsApp e atendimento | Não iniciada | 20% · R$ 1.200 |
+| 07 | AI Engine e SDR IA | **Entra no MVP (decidido em 19/12)**. Orçamento e custos mensais a revisar | A definir |
+| 08 | Automações e agenda básica | Não iniciada | 15% · R$ 900 |
+| 09 | Produtos independentes (Medical × SDR) | Pós-MVP | — |
+| 10 | Testes, segurança e entrega do MVP | Não iniciada | 15% · R$ 900 |
+
+Regra: nenhuma etapa avança sem aprovação da anterior. Cada parcela só é paga após demonstração e aprovação.
+
+## Fora do MVP
+Relatórios avançados, vários números por médico, agendas externas, construtor visual de automações, app nativo, IA avançada, personalizações por cliente, gestão financeira.

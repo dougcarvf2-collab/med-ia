@@ -1,0 +1,195 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireOrgSession } from "@/core/auth/session";
+import { can } from "@/core/permissions";
+import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
+import { getContact, type ContactEvent } from "@/modules/crm/queries";
+import { CONTACT_STATUS, SOURCE_LABEL, STATUS_LABEL, TAG_COLORS, formatPhone, type ContactStatus } from "@/modules/crm/schema";
+import { ContactFields, StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { Form } from "@/shared/ui/form";
+
+export const metadata: Metadata = { title: "Contato" };
+
+const COLOR_LABEL: Record<(typeof TAG_COLORS)[number], string> = {
+  teal: "Verde-petróleo",
+  blue: "Azul",
+  green: "Verde",
+  amber: "Âmbar",
+  red: "Vermelho",
+  gray: "Cinza",
+};
+
+function describe(e: ContactEvent): string {
+  const st = (v: unknown) => STATUS_LABEL[v as ContactStatus] ?? String(v);
+  switch (e.kind) {
+    case "created":
+      return `Contato cadastrado (${SOURCE_LABEL[e.meta.source as keyof typeof SOURCE_LABEL] ?? "manual"})`;
+    case "status_changed":
+      return `Situação: ${st(e.meta.from)} → ${st(e.meta.to)}`;
+    case "updated":
+      return `Dados alterados: ${((e.meta.fields as string[]) ?? []).join(", ")}`;
+    case "tag_added":
+      return `Etiqueta adicionada: ${String(e.meta.tag)}`;
+    case "tag_removed":
+      return `Etiqueta removida: ${String(e.meta.tag)}`;
+    case "note":
+      return "Anotação";
+  }
+}
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+
+export default async function ContactPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const s = await requireOrgSession("crm:view");
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const data = await getContact(s.org.id, id);
+  if (!data) notFound();
+  const { contact: c, tags, events } = data;
+  const created = (await searchParams).criado === "1";
+
+  return (
+    <>
+      <div className="head">
+        <div>
+          <Link href="/contatos" className="mut" style={{ fontSize: 13 }}>
+            ← Contatos
+          </Link>
+          <h1 style={{ marginTop: 4 }}>{c.name}</h1>
+          <div className="row" style={{ marginTop: 6, gap: 8 }}>
+            <StatusBadge status={c.status} />
+            <span className="mut">{formatPhone(c.phone)}</span>
+            <a className="btn sm" href={`https://wa.me/${c.phone}`} target="_blank" rel="noopener noreferrer">
+              Abrir no WhatsApp
+            </a>
+          </div>
+        </div>
+        <form action={setContactStatus} className="row" style={{ gap: 8 }}>
+          <input type="hidden" name="id" value={c.id} />
+          <label className="field" style={{ minWidth: 180 }}>
+            Mudar situação
+            <select name="status" defaultValue={c.status}>
+              {CONTACT_STATUS.map((st) => (
+                <option key={st} value={st}>
+                  {STATUS_LABEL[st]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn" type="submit" style={{ alignSelf: "flex-end" }}>
+            Aplicar
+          </button>
+        </form>
+      </div>
+
+      {created && (
+        <p role="status" className="msg ok">
+          Contato cadastrado.
+        </p>
+      )}
+
+      <div className="detail">
+        <div className="stack">
+          <section className="card stack">
+            <h2>Dados do contato</h2>
+            <Form action={updateContact} submit="Salvar alterações">
+              <input type="hidden" name="id" value={c.id} />
+              <ContactFields v={c} />
+            </Form>
+          </section>
+
+          {can(s.role, "crm:delete") && (
+            <section className="card row" style={{ justifyContent: "space-between" }}>
+              <div>
+                <h2>Excluir contato</h2>
+                <p className="mut" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                  Apaga o contato, as etiquetas dele e o histórico. Não dá para desfazer.
+                </p>
+              </div>
+              <form action={deleteContact}>
+                <input type="hidden" name="id" value={c.id} />
+                <button className="btn danger" type="submit">
+                  Excluir
+                </button>
+              </form>
+            </section>
+          )}
+        </div>
+
+        <div className="stack">
+          <section className="card stack">
+            <h2>Etiquetas</h2>
+            {tags.length ? (
+              <div className="row" style={{ gap: 6 }}>
+                {tags.map((t) => (
+                  <form key={t.id} action={removeTag} className="tag" data-c={t.color}>
+                    <input type="hidden" name="contactId" value={c.id} />
+                    <input type="hidden" name="tagId" value={t.id} />
+                    {t.name}
+                    <button type="submit" aria-label={`Tirar etiqueta ${t.name}`}>
+                      ×
+                    </button>
+                  </form>
+                ))}
+              </div>
+            ) : (
+              <p className="mut" style={{ margin: 0 }}>
+                Sem etiquetas.
+              </p>
+            )}
+            <Form action={addTag} submit="Adicionar etiqueta">
+              <input type="hidden" name="contactId" value={c.id} />
+              <div className="grid2">
+                <label className="field">
+                  Etiqueta
+                  <input name="name" placeholder="Ex.: Retorno, Convênio" maxLength={40} autoComplete="off" />
+                </label>
+                <label className="field">
+                  Cor <span className="hint">se for nova</span>
+                  <select name="color" defaultValue="teal">
+                    {TAG_COLORS.map((col) => (
+                      <option key={col} value={col}>
+                        {COLOR_LABEL[col]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </Form>
+          </section>
+
+          <section className="card stack">
+            <h2>Histórico</h2>
+            <Form action={addNote} submit="Registrar anotação">
+              <input type="hidden" name="contactId" value={c.id} />
+              <label className="field">
+                Nova anotação <span className="hint">administrativa, sem dados clínicos</span>
+                <textarea name="body" maxLength={1000} style={{ minHeight: 64 }} />
+              </label>
+            </Form>
+            <ul className="timeline">
+              {events.map((e) => (
+                <li key={e.id}>
+                  <span style={{ fontWeight: 500 }}>{describe(e)}</span>
+                  {e.body && <span className="note">{e.body}</span>}
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    {when(e.created_at)}
+                    {e.actor ? ` · ${e.actor}` : " · Sistema"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}

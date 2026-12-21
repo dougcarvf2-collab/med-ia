@@ -1,0 +1,40 @@
+# MED.IA — Changelog
+
+## 2026-12-19 — Etapa 01/02/03 (descoberta e planejamento)
+- Criada a estrutura inicial do repositório (só pastas e documentação; nenhum código de aplicação).
+- Criados CLAUDE.md, MED_IA_PROJECT_CONTEXT.md, MED_IA_ARCHITECTURE.md, MED_IA_ROADMAP.md e a wiki em docs/wiki/.
+- Criado o Design System MED.IA v1 (tokens, princípios, capa) e o protótipo navegável v1 (Login, Visão geral, CRM, Atendimento, Agenda) com dados fictícios.
+- Testes: nenhum (não há código executável nesta etapa).
+
+## 2026-12-19 — Etapa 04 (fundação) — escrita, aguardando aprovação
+Autorizada pelo dono do produto. Escopo: só a fundação; nenhum recurso de etapas seguintes.
+
+**Criados:** supabase/migrations/0001_foundation.sql, supabase/tests/isolation.sql, package.json, tsconfig.json, next.config.ts, .env.example, .gitignore, src/middleware.ts, src/infrastructure/supabase/{server,admin,middleware}.ts, src/core/{permissions,permissions.test,audit}.ts, src/core/auth/{session,actions}.ts, src/core/organizations/actions.ts, src/shared/ui/{form,shell,nav-link}.tsx, src/app/{layout,page,globals.css}, páginas login, recuperar-senha, definir-senha, sem-acesso, (app)/{painel,equipe,configuracoes}, admin, rota auth/callback, docs/wiki/06-fundacao-setup.md.
+**Alterados:** MED_IA_ROADMAP.md, MED_IA_PROJECT_CONTEXT.md (IA entra no MVP).
+**Preservado:** documentos e wiki da Fase 1; pastas de módulos futuros seguem vazias.
+
+**Testes executados (reais):**
+- Migração aplicada em PostgreSQL 16 local com papéis e auth.uid() simulados: sem erro.
+- supabase/tests/isolation.sql: passou. Em dois testes de mutação (RLS aberta; auto-promoção a super admin) o teste falhou como deveria.
+- Limite do plano Start (2 usuários), criação atômica da clínica e bloqueio de create_organization para usuário comum: verificados.
+- 9 asserções de permissões no Node e verificação de tipos de permissions.ts.
+
+**NÃO executados:** npm install, next build, typecheck do projeto inteiro, vitest, login e convites reais (exigem Supabase de verdade e e-mail), RLS no Supabase real (o ambiente simulado imita, mas não é o Supabase). O código TypeScript/React não foi compilado: pode haver erros de tipo ou de versão de pacote.
+**Pendências:** SMTP próprio; rate limit de login; confirmar limite de usuários do Professional; revisar orçamento com IA no MVP.
+
+## 2026-12-21 — Etapa 04 verificada e Etapa 05 (CRM) — aguardando aprovação
+Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido como fundação (04) concluída e CRM (05).
+
+**Etapa 04, correção:** tipos dos cookies em src/infrastructure/supabase/{server,middleware}.ts (o typecheck falhava).
+**Etapa 05, criados:** supabase/migrations/0002_crm.sql, supabase/tests/crm.sql, src/modules/crm/{schema,schema.test,queries,actions}.ts, src/modules/crm/ui/contact-fields.tsx, src/app/(app)/contatos/{page,novo/page,[id]/page}.tsx, docs/wiki/07-crm.md.
+**Alterados:** src/core/permissions.ts (+ crm:*), src/core/permissions.test.ts, src/app/(app)/layout.tsx (menu Contatos), src/app/(app)/painel/page.tsx (indicadores), src/shared/ui/nav-link.tsx (item ativo em subpáginas), src/app/globals.css (estilos do CRM), MED_IA_ROADMAP.md, docs/wiki/06-fundacao-setup.md.
+**Preservado:** login, equipe, configurações, Super Admin e migração 0001 sem mudança de comportamento.
+
+**Testes executados (reais):**
+- npm install, npm run typecheck, npm test (13 testes) e next build: passaram.
+- 0001 + 0002 aplicadas em PostgreSQL 16 local com papéis do Supabase simulados; isolation.sql e crm.sql passaram.
+- Mutação: abrir a leitura de contatos entre clínicas e remover o gatilho de etiqueta entre clínicas fizeram crm.sql falhar, como deveria.
+- Ponta a ponta das ações e consultas do CRM pela API PostgREST 12 com JWT de usuário (RLS ativo): cadastro, duplicado, busca por nome e telefone, filtros, etiquetas, edição, anotação, histórico, exclusão barrada para atendente e permitida ao dono, nada da outra clínica visível. 4 cenários passaram. (Teste descartável, não está no repositório.)
+
+**NÃO executados:** login real, Supabase real, navegador.
+**Pendências:** deploy depende do Supabase e da hospedagem do dono do produto; confirmação antes de excluir contato é só o botão (sem janela de confirmação).

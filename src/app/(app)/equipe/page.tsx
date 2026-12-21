@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import { requireOrgSession } from "@/core/auth/session";
+import { createClient } from "@/infrastructure/supabase/server";
+import { inviteMember, removeMember } from "@/core/organizations/actions";
+import { PLAN_SEATS, ROLE_LABEL, assignableRoles, can, type Role } from "@/core/permissions";
+import { Field, Form } from "@/shared/ui/form";
+
+export const metadata: Metadata = { title: "Equipe" };
+
+export default async function TeamPage() {
+  const s = await requireOrgSession("team:view");
+  const supabase = await createClient();
+  const { data: members } = await supabase
+    .from("memberships")
+    .select("user_id, role, profiles(full_name)")
+    .eq("organization_id", s.org.id)
+    .order("created_at");
+
+  const rows = (members ?? []) as unknown as { user_id: string; role: Role; profiles: { full_name: string | null } | null }[];
+  const limit = PLAN_SEATS[s.org.plan];
+  const manage = can(s.role, "team:manage");
+  const roles = assignableRoles(s.role);
+
+  return (
+    <>
+      <div>
+        <h1>Equipe</h1>
+        <p className="mut" style={{ margin: "4px 0 0" }}>
+          {rows.length} de {limit} usuários no plano {s.org.plan === "start" ? "Start" : "Professional"}
+        </p>
+      </div>
+      <div className="card scroll" style={{ padding: 0 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Papel</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.user_id}>
+                <td>{m.profiles?.full_name ?? "—"}</td>
+                <td>
+                  <span className="badge">{ROLE_LABEL[m.role]}</span>
+                </td>
+                <td style={{ textAlign: "right" }}>
+                  {manage && m.user_id !== s.userId && assignableRoles(s.role).includes(m.role) && (
+                    <form action={removeMember}>
+                      <input type="hidden" name="userId" value={m.user_id} />
+                      <button className="btn sm danger" type="submit">
+                        Remover
+                      </button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {manage && (
+        <section className="card stack" style={{ maxWidth: 480 }}>
+          <h2>Convidar pessoa</h2>
+          {rows.length >= limit ? (
+            <p className="msg err">Limite de usuários do plano atingido.</p>
+          ) : (
+            <Form action={inviteMember} submit="Enviar convite">
+              <Field label="Nome" name="name" />
+              <Field label="E-mail" name="email" type="email" autoComplete="off" />
+              <label className="field">
+                Papel
+                <select name="role" defaultValue="attendant">
+                  {roles.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </Form>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
