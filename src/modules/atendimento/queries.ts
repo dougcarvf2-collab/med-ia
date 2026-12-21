@@ -1,0 +1,123 @@
+import "server-only";
+import { createClient } from "@/infrastructure/supabase/server";
+
+export const TABS = ["pendentes", "minhas", "todas", "concluidas"] as const;
+export type Tab = (typeof TABS)[number];
+export const TAB_LABEL: Record<Tab, string> = {
+  pendentes: "Pendentes",
+  minhas: "Minhas",
+  todas: "Todas",
+  concluidas: "Concluídas",
+};
+
+export type ConversationRow = {
+  id: string;
+  status: "open" | "closed";
+  assignee_id: string | null;
+  last_message_at: string;
+  last_inbound_at: string | null;
+  last_preview: string | null;
+  unread_count: number;
+  contact: { id: string; name: string; phone: string };
+};
+
+const COLS =
+  "id,status,assignee_id,last_message_at,last_inbound_at,last_preview,unread_count,contact:contacts!inner(id,name,phone)";
+
+export async function listConversations(orgId: string, userId: string, tab: Tab, q: string) {
+  const supabase = await createClient();
+  let query = supabase
+    .from("conversations")
+    .select(COLS)
+    .eq("organization_id", orgId)
+    .order("last_message_at", { ascending: false })
+    .limit(60);
+  if (tab === "concluidas") query = query.eq("status", "closed");
+  else query = query.eq("status", "open");
+  if (tab === "pendentes") query = query.is("assignee_id", null);
+  if (tab === "minhas") query = query.eq("assignee_id", userId);
+  const term = q.replace(/[%_*,().\\]/g, " ").trim();
+  if (term) query = query.ilike("contacts.name", `%${term}%`);
+  const { data, error } = await query;
+  if (error) throw new Error("conversations_list_failed");
+  return (data ?? []) as unknown as ConversationRow[];
+}
+
+export async function inboxCounts(orgId: string, userId: string) {
+  const supabase = await createClient();
+  const head = { count: "exact" as const, head: true };
+  const base = () =>
+    supabase.from("conversations").select("id", head).eq("organization_id", orgId).eq("status", "open");
+  const [p, m, t] = await Promise.all([base().is("assignee_id", null), base().eq("assignee_id", userId), base()]);
+  return { pendentes: p.count ?? 0, minhas: m.count ?? 0, todas: t.count ?? 0 };
+}
+
+export type MessageRow = {
+  id: number;
+  direction: "in" | "out" | "system";
+  kind: "text" | "unsupported" | "event";
+  body: string | null;
+  status: string;
+  error: string | null;
+  sender_id: string | null;
+  created_at: string;
+};
+
+export async function getConversation(orgId: string, id: string) {
+  const supabase = await createClient();
+  const [{ data: conv }, { data: msgs }] = await Promise.all([
+    supabase.from("conversations").select(COLS).eq("organization_id", orgId).eq("id", id).maybeSingle(),
+    supabase
+      .from("messages")
+      .select("id,direction,kind,body,status,error,sender_id,created_at")
+      .eq("conversation_id", id)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(150),
+  ]);
+  if (!conv) return null;
+  return { conversation: conv as unknown as ConversationRow, messages: ((msgs ?? []) as MessageRow[]).reverse() };
+}
+
+export async function teamMembers(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("memberships")
+    .select("user_id, profiles(full_name)")
+    .eq("organization_id", orgId)
+    .order("created_at");
+  return ((data ?? []) as unknown as { user_id: string; profiles: { full_name: string | null } | null }[]).map((m) => ({
+    id: m.user_id,
+    name: m.profiles?.full_name ?? "Sem nome",
+  }));
+}
+
+export async function openConversationFor(orgId: string, contactId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("contact_id", contactId)
+    .eq("status", "open")
+    .maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+/** A clínica tem WhatsApp conectado? (sem ler o token) */
+export async function whatsappAccount(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("whatsapp_accounts")
+    .select("id,phone_number_id,waba_id,display_phone,status,updated_at")
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  return data as {
+    id: string;
+    phone_number_id: string;
+    waba_id: string | null;
+    display_phone: string;
+    status: string;
+    updated_at: string;
+  } | null;
+}

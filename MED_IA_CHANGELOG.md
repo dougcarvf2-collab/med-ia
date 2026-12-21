@@ -57,3 +57,20 @@ Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido co
 - Alterados: globals.css (tokens e componentes do protótipo), layout raiz (JetBrains Mono), shell e nav-link (ícones, seções, gaveta no celular, "Em breve" para etapas futuras), form.tsx (variante secundária), telas de acesso, painel, contatos (lista, novo, ficha), equipe, configurações, Super Admin; queries.ts (+ recentContacts, contagem de inativos).
 - Preservado: regras de negócio, ações e banco sem mudança.
 - Testes: typecheck, 13 testes e build passaram. Telas renderizadas no Chrome (desktop e celular) com dados fictícios.
+
+## 2026-12-21 — Etapas 04 e 05 aprovadas · Etapa 06 (WhatsApp e atendimento) implementada
+Autorizada pelo dono do produto ("Etapa 4 e 5 estão aprovados pode implementar").
+
+**Criados:** supabase/migrations/0004_whatsapp.sql, supabase/tests/whatsapp.sql, src/modules/whatsapp/{webhook,webhook.test,client,ingest}.ts, src/app/api/whatsapp/webhook/route.ts, src/modules/atendimento/{queries,actions}.ts, src/modules/atendimento/ui/{composer,auto-refresh,scroll-bottom}.tsx, src/app/(app)/atendimento/page.tsx, docs/wiki/09-whatsapp-atendimento.md.
+**Alterados:** permissions.ts (inbox:*, whatsapp:manage), layout do app (menu Atendimento), painel (conversas pendentes/minhas), ficha do contato (Abrir conversa), configurações (conexão do WhatsApp), middleware (webhook público e fora do matcher), globals.css (caixa de entrada), icons.tsx (send), .env.example, MED_IA_ROADMAP.md. Telefone do contato passa a aceitar números internacionais (pacientes de fora do Brasil).
+**Preservado:** CRM, equipe, login e Super Admin sem mudança de comportamento.
+
+**Testes executados (reais):**
+- npm test: 21 testes (8 novos: assinatura da Meta, leitura do webhook, janela de 24h, ordem dos status, celular com e sem o 9).
+- whatsapp.sql, crm.sql e isolation.sql no PostgreSQL local: passaram. Mutação: liberar a coluna do token e desligar a checagem do responsável fizeram whatsapp.sql falhar, como deveria.
+- Ponta a ponta pela API PostgREST com RLS e a Graph API simulada (7 cenários): verificação do webhook, assinatura inválida recusada, mensagem repetida ignorada, contato achado sem o 9, número novo e número desconhecido, envio com o token do servidor, status lida não volta para entregue, concluir/reabrir com registro, bloqueio fora das 24h. (Teste descartável, fora do repositório.)
+- Typecheck e next build passaram. Telas renderizadas no Chrome com dados fictícios (desktop e celular).
+- Migração 0004 aplicada no Supabase de produção.
+
+**NÃO executados:** troca real de mensagens com a Meta (falta app da Meta e número conectado); whatsapp.sql no Supabase de produção.
+**Pendências:** cadastrar app na Meta e variáveis na Vercel; token guardado sem criptografia própria (protegido por permissão de coluna) — avaliar Supabase Vault; mensagens de modelo (Etapa 08); mídia.

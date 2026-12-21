@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
 import { contactStats, recentContacts } from "@/modules/crm/queries";
+import { inboxCounts } from "@/modules/atendimento/queries";
 import { CONTACT_STATUS, STATUS_LABEL, formatPhone } from "@/modules/crm/schema";
 import { StatusBadge } from "@/modules/crm/ui/contact-fields";
 import { Icon, type IconName } from "@/shared/ui/icons";
@@ -24,12 +25,16 @@ function firstName(full: string) {
 
 export default async function DashboardPage() {
   const s = await requireOrgSession("dashboard:view");
-  const [st, recent] = await Promise.all([contactStats(s.org.id), recentContacts(s.org.id)]);
+  const [st, recent, inbox] = await Promise.all([
+    contactStats(s.org.id),
+    recentContacts(s.org.id),
+    inboxCounts(s.org.id, s.userId),
+  ]);
   const tiles: { label: string; value: number; href: string; icon: IconName }[] = [
+    { label: "Conversas pendentes", value: inbox.pendentes, href: "/atendimento?aba=pendentes", icon: "inbox" },
+    { label: "Minhas conversas", value: inbox.minhas, href: "/atendimento?aba=minhas", icon: "chat" },
     { label: "Contatos", value: st.total, href: "/contatos", icon: "users" },
     { label: "Novos em 7 dias", value: st.recent, href: "/contatos", icon: "plus" },
-    { label: "Aguardando retorno", value: st.novo, href: "/contatos?status=novo", icon: "inbox" },
-    { label: "Agendados", value: st.agendado, href: "/contatos?status=agendado", icon: "cal" },
   ];
   const max = Math.max(1, ...CONTACT_STATUS.map((k) => st[k]));
 
@@ -115,7 +120,7 @@ export default async function DashboardPage() {
               </Link>
             ))}
           </div>
-          <p className="mut small">Atendimento pelo WhatsApp, agenda e automações chegam nas próximas etapas.</p>
+          <p className="mut small">Agenda e automações chegam nas próximas etapas.</p>
         </section>
       </div>
     </>

@@ -199,3 +199,33 @@ tr.link { position: relative; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .show-sm { display: none; }
 @media (max-width: 900px) { .show-sm { display: inline; } }
+
+/* Etapa 06 · Atendimento (mesmo desenho do protótipo) */
+.inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: calc(100vh - 60px - 48px); min-height: 520px; }
+.inbox > section { display: flex; flex-direction: column; min-height: 0; }
+.ilist { border-right: 1px solid var(--bd); }
+.ilist .items { overflow-y: auto; flex: 1; }
+.ci { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--bd); color: inherit; text-decoration: none; }
+.ci:hover { background: var(--s3); }
+.ci[aria-current="true"] { background: var(--brsoft); }
+.ci .un { background: var(--br); color: var(--onb); font-size: 11px; font-weight: 600; border-radius: 99px; padding: 0 7px; line-height: 18px; }
+.chat { background: var(--soft); }
+.chat-h { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--bd); flex-wrap: wrap; }
+.chat-h .back-m { display: none; }
+.msgs { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.m { max-width: min(75%, 520px); padding: 9px 12px; border-radius: 12px; border: 1px solid var(--bd); background: var(--card); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m.mine { align-self: flex-end; background: var(--brsoft); border-color: transparent; }
+.m.unsup { font-style: italic; color: var(--mut); }
+.m.sys { align-self: center; background: none; border: 0; font-size: 12px; color: var(--mut); text-align: center; padding: 2px; }
+.m .who { font-size: 11px; font-weight: 600; color: var(--br); margin-bottom: 2px; }
+.m .meta { font-size: 11px; color: var(--mut); text-align: right; margin-top: 2px; }
+.m .fail { color: var(--er); font-weight: 600; }
+.comp { padding: 12px 16px; background: var(--card); border-top: 1px solid var(--bd); display: flex; flex-direction: column; gap: 8px; }
+.qr { display: flex; gap: 6px; overflow-x: auto; }
+.qr .chip { height: 30px; font-size: 12px; }
+@media (max-width: 900px) {
+  .inbox { grid-template-columns: 1fr; height: calc(100vh - 60px - 32px); }
+  .inbox.chatmode .ilist { display: none; }
+  .inbox:not(.chatmode) .chat { display: none; }
+  .chat-h .back-m { display: inline-flex; }
+}

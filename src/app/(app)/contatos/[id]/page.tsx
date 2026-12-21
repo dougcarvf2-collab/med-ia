@@ -5,6 +5,7 @@ import { requireOrgSession } from "@/core/auth/session";
 import { can } from "@/core/permissions";
 import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
 import { getContact, type ContactEvent } from "@/modules/crm/queries";
+import { openConversationFor } from "@/modules/atendimento/queries";
 import {
   CONTACT_STATUS,
   SOURCE_LABEL,
@@ -63,6 +64,7 @@ export default async function ContactPage({
   const data = await getContact(s.org.id, id);
   if (!data) notFound();
   const { contact: c, tags, events } = data;
+  const conversationId = await openConversationFor(s.org.id, c.id);
   const created = (await searchParams).criado === "1";
 
   return (
@@ -107,9 +109,15 @@ export default async function ContactPage({
               Aplicar
             </button>
           </form>
-          <a className="btn" href={`https://wa.me/${c.phone}`} target="_blank" rel="noopener noreferrer">
-            <Icon name="chat" /> WhatsApp
-          </a>
+          {conversationId ? (
+            <Link className="btn" href={`/atendimento?aba=todas&c=${conversationId}`}>
+              <Icon name="chat" /> Abrir conversa
+            </Link>
+          ) : (
+            <a className="btn" href={`https://wa.me/${c.phone}`} target="_blank" rel="noopener noreferrer">
+              <Icon name="chat" /> WhatsApp
+            </a>
+          )}
         </div>
       </section>
 
