@@ -150,6 +150,8 @@ th { text-align: left; font-size: 12px; font-weight: 600; color: var(--mut); bac
 td { padding: 12px 16px; border-top: 1px solid var(--bd); vertical-align: middle; }
 tbody tr:hover { background: color-mix(in srgb, var(--s3) 60%, transparent); }
 .who-cell { display: flex; align-items: center; gap: 12px; }
+.member-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; }
+.member-actions form.stack { max-width: 380px; text-align: left; gap: 8px; }
 .rowlink { color: inherit; text-decoration: none; font-weight: 600; }
 .rowlink::after { content: ""; position: absolute; inset: 0; }
 tr.link { position: relative; cursor: pointer; }

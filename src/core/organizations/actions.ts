@@ -9,8 +9,7 @@ import { audit } from "@/core/audit";
 import { PLAN_SEATS, assignableRoles } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
 import { siteUrl } from "@/core/site-url";
-import { inviteMessage, inviteOrLink } from "./invite";
-
+import { inviteMessage, inviteOrLink, recoveryLink } from "./invite";
 
 /* ---------- Super Admin ---------- */
 
@@ -100,10 +99,18 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
 
   // Confere a vaga antes de criar o convite, para não deixar conta órfã.
   const admin = createAdminClient();
-  const { count } = await admin.from("memberships").select("id", { count: "exact", head: true }).eq("organization_id", s.org.id);
-  if ((count ?? 0) >= PLAN_SEATS[s.org.plan]) return { error: "Limite de usuários do plano atingido. Remova alguém ou mude de plano." };
+  const { count } = await admin
+    .from("memberships")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", s.org.id);
+  if ((count ?? 0) >= PLAN_SEATS[s.org.plan])
+    return { error: "Limite de usuários do plano atingido. Remova alguém ou mude de plano." };
 
-  const invited = await inviteOrLink(parsed.data.email, parsed.data.name, `${await siteUrl()}/auth/callback?next=/definir-senha`);
+  const invited = await inviteOrLink(
+    parsed.data.email,
+    parsed.data.name,
+    `${await siteUrl()}/auth/callback?next=/definir-senha`,
+  );
   if (!invited.ok) return { error: invited.error };
 
   const { error } = await admin
@@ -149,11 +156,7 @@ export async function removeMember(form: FormData) {
   // Só remove quem está abaixo na hierarquia.
   if (!assignableRoles(s.role).includes(target.role)) return;
 
-  const { error } = await admin
-    .from("memberships")
-    .delete()
-    .eq("organization_id", s.org.id)
-    .eq("user_id", userId.data);
+  const { error } = await admin.from("memberships").delete().eq("organization_id", s.org.id).eq("user_id", userId.data);
   if (error) return;
 
   await audit({
@@ -166,6 +169,40 @@ export async function removeMember(form: FormData) {
   revalidatePath("/equipe");
 }
 
+/** Gera um link para a pessoa criar uma nova senha (quando o e-mail não chega). Não envia nada. */
+export async function memberAccessLink(_: FormState, form: FormData): Promise<FormState> {
+  const s = await requireOrgSession("team:manage");
+  const userId = z.string().uuid().safeParse(form.get("userId"));
+  if (!userId.success || userId.data === s.userId) return { error: "Pessoa inválida." };
+
+  const admin = createAdminClient();
+  const { data: target } = await admin
+    .from("memberships")
+    .select("role")
+    .eq("organization_id", s.org.id)
+    .eq("user_id", userId.data)
+    .maybeSingle();
+  // Só para quem está abaixo na hierarquia e na mesma clínica.
+  if (!target || !assignableRoles(s.role).includes(target.role)) return { error: "Você não pode fazer isso." };
+
+  const { data: u } = await admin.auth.admin.getUserById(userId.data);
+  const email = u.user?.email;
+  if (!email) return { error: "Essa pessoa não tem e-mail cadastrado." };
+
+  const link = await recoveryLink(email, `${await siteUrl()}/auth/callback?next=/definir-senha`);
+  if (!link) return { error: "Não foi possível gerar o link. Tente de novo." };
+
+  // Registra o fato, nunca o link.
+  await audit({
+    organizationId: s.org.id,
+    actorId: s.userId,
+    action: "member.access_link",
+    entity: "membership",
+    entityId: userId.data,
+  });
+  return { ok: `Mande este link para ${email}. Ele abre a tela de nova senha, vale uma vez e expira:`, link };
+}
+
 export async function renameOrganization(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("settings:edit");
   const name = z.string().trim().min(2, "Informe o nome da clínica.").max(120).safeParse(form.get("name"));
@@ -176,7 +213,13 @@ export async function renameOrganization(_: FormState, form: FormData): Promise<
   const { error } = await supabase.from("organizations").update({ name: name.data }).eq("id", s.org.id);
   if (error) return { error: "Não foi possível salvar." };
 
-  await audit({ organizationId: s.org.id, actorId: s.userId, action: "organization.renamed", entity: "organization", entityId: s.org.id });
+  await audit({
+    organizationId: s.org.id,
+    actorId: s.userId,
+    action: "organization.renamed",
+    entity: "organization",
+    entityId: s.org.id,
+  });
   revalidatePath("/", "layout");
   return { ok: "Nome atualizado." };
 }

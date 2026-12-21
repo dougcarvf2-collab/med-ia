@@ -21,7 +21,7 @@ Tokens, ícones e componentes do protótipo levados ao app real: menu lateral co
 **Do protótipo que ainda não está no app real:** página institucional antes do login (hoje "/" leva ao login) e personalização de cor e logo da clínica. Ficam para etapa própria, se aprovadas.
 
 ## Riscos e pendências encontrados
-1. **E-mail do Supabase:** o envio padrão tem limite baixo por hora. Antes de convidar clínicas reais, configurar SMTP próprio (Authentication › SMTP).
+1. **E-mail do Supabase:** o envio padrão tem limite baixo por hora. Contornado em 21/12 com links de convite e de acesso gerados na tela; falta configurar SMTP próprio (Authentication › Emails › SMTP Settings) e ligar `AUTH_EMAIL_ENABLED`.
 2. **Teste de isolamento em produção** ainda não executado no Supabase real.
 3. **Excluir contato** não pede confirmação (um clique apaga, para owner/admin).
 4. **Etiquetas:** não há tela para renomear ou apagar etiquetas da clínica (o banco já permite para owner/admin).
@@ -31,3 +31,13 @@ Tokens, ícones e componentes do protótipo levados ao app real: menu lateral co
 
 ## Próximo passo sugerido
 Aprovar as Etapas 04 e 05, resolver os itens 1 a 3 acima (pequenos) e então iniciar a Etapa 06 (WhatsApp e atendimento).
+
+## Pendências do planejado (revisão de 21/12, após a Etapa 06)
+- **Etapa 06:** implementada; falta app da Meta, variáveis na Vercel, cadastro do webhook e teste com número real. Mídia (fotos, áudios) não é baixada. Token do WhatsApp sem criptografia própria (avaliar Supabase Vault).
+- **Etapa 07 — AI Engine / SDR IA:** não iniciada (no MVP; sem orçamento de tokens definido).
+- **Etapa 08 — Automações e Agenda:** não iniciadas (inclui mensagens de modelo para fora da janela de 24h).
+- **Etapa 10 — Testes, segurança e entrega:** não iniciada (CI, limite de tentativas de login, teste de isolamento no Supabase real).
+- **Do protótipo, ainda fora do app:** página institucional antes do login; cor e logo da clínica.
+- **Super Admin:** trocar plano da clínica e ver a equipe de cada clínica.
+- **CRM:** confirmação ao excluir contato; tela para renomear e apagar etiquetas.
+- **Configuração:** SMTP próprio; conferir no Supabase a Site URL, as Redirect URLs e o cadastro público desligado.

@@ -34,11 +34,23 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(parsed.data, {
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
     redirectTo: `${await siteUrl()}/auth/callback?next=/definir-senha`,
   });
-  // Mesma resposta exista ou não a conta.
-  return { ok: "Se houver uma conta para esse e-mail, enviamos um link para criar uma nova senha." };
+  // O Supabase responde igual para e-mail com e sem conta; um erro aqui é falha de envio (ex.: limite).
+  if (error) {
+    console.error("password_reset_failed", (error as { code?: string }).code ?? error.status);
+    return {
+      error:
+        "Não conseguimos enviar o e-mail agora. Peça ao administrador da sua clínica um link de acesso " +
+        "(Equipe › Gerar link de acesso) ou tente de novo mais tarde.",
+    };
+  }
+  return {
+    ok:
+      "Se houver uma conta para esse e-mail, enviamos um link para criar uma nova senha. " +
+      "Não chegou em alguns minutos? Veja o spam ou peça ao administrador da clínica um link de acesso.",
+  };
 }
 
 const password = z

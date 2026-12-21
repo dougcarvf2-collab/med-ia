@@ -48,6 +48,8 @@ Entre com o e-mail do passo 3. Você cai em **/admin**: crie uma clínica de tes
 - Papéis: Responsável (owner), Administrador, Atendente. Ninguém cria um Responsável pela tela de equipe.
 - O limite de usuários do Professional (5) é uma suposição minha: o plano só dizia "mais usuários". Confirme.
 - Convite e recuperação usam o e-mail padrão do Supabase, que tem limite de envios. Para produção é preciso configurar um provedor de e-mail próprio (SMTP).
+- Enquanto não houver SMTP (`AUTH_EMAIL_ENABLED` diferente de `true`), o convite gera um link para copiar ou mandar pelo WhatsApp, e em **Equipe › Gerar link de acesso** o administrador gera um link de nova senha para qualquer pessoa abaixo dele.
+- Para ligar o e-mail: Supabase › Authentication › Emails › SMTP Settings (ex.: Brevo, Resend ou o e-mail do domínio), depois `AUTH_EMAIL_ENABLED=true` na Vercel e novo deploy.
 - Hospedagem (Cloudflare) e domínio ainda não estão configurados: ficam para a Etapa 10.
 
 ## 7. O que NÃO foi verificado

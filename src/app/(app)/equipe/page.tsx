@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireOrgSession } from "@/core/auth/session";
 import { createClient } from "@/infrastructure/supabase/server";
-import { inviteMember, removeMember } from "@/core/organizations/actions";
+import { inviteMember, memberAccessLink, removeMember } from "@/core/organizations/actions";
 import { PLAN_SEATS, ROLE_LABEL, assignableRoles, can, type Role } from "@/core/permissions";
 import { Field, Form } from "@/shared/ui/form";
 import { initials } from "@/shared/ui/shell";
@@ -62,12 +62,17 @@ export default async function TeamPage() {
                 </td>
                 <td style={{ textAlign: "right" }}>
                   {manage && m.user_id !== s.userId && assignableRoles(s.role).includes(m.role) && (
-                    <form action={removeMember}>
-                      <input type="hidden" name="userId" value={m.user_id} />
-                      <button className="btn sm danger" type="submit">
-                        Remover
-                      </button>
-                    </form>
+                    <div className="member-actions">
+                      <Form action={memberAccessLink} submit="Gerar link de acesso" variant="secondary" size="sm">
+                        <input type="hidden" name="userId" value={m.user_id} />
+                      </Form>
+                      <form action={removeMember}>
+                        <input type="hidden" name="userId" value={m.user_id} />
+                        <button className="btn sm danger" type="submit">
+                          Remover
+                        </button>
+                      </form>
+                    </div>
                   )}
                 </td>
               </tr>
@@ -81,7 +86,7 @@ export default async function TeamPage() {
           {rows.length >= limit ? (
             <p className="msg err">Limite de usuários do plano atingido.</p>
           ) : (
-            <Form action={inviteMember} submit="Enviar convite">
+            <Form action={inviteMember} submit="Convidar">
               <Field label="Nome" name="name" />
               <Field label="E-mail" name="email" type="email" autoComplete="off" />
               <label className="field">

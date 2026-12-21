@@ -81,3 +81,12 @@ Autorizada pelo dono do produto ("Etapa 4 e 5 estão aprovados pode implementar"
 - Alterados: src/core/organizations/actions.ts (convidar membro e criar clínica), src/core/auth/actions.ts (FormState.link), src/shared/ui/form.tsx.
 - Testes: 4 novos (25 no total), typecheck e build passaram.
 - Solução definitiva para e-mail: SMTP próprio no Supabase (Authentication › Emails › SMTP Settings).
+
+## 2026-12-21 — Correção: "Esqueci a senha" e convite sem link para criar senha
+- Causa (log do Supabase Auth): pedidos de nova senha e convites recusados com `429 over_email_send_rate_limit`; o remetente é o e-mail padrão do Supabase, que tem limite de poucos envios por hora e não é para produção. A tela de recuperação dizia que o e-mail tinha sido enviado mesmo quando falhava.
+- Convite (src/core/organizations/invite.ts): sem SMTP próprio, o sistema não tenta mais o e-mail e sempre gera o link para criar a senha, mostrado com "Copiar link" e "Enviar pelo WhatsApp". Conta convidada antes que nunca entrou recebe um novo link. Com `AUTH_EMAIL_ENABLED=true` (depois do SMTP) volta a enviar por e-mail, com o link como reserva.
+- Equipe: botão "Gerar link de acesso" por pessoa (owner/admin, só para quem está abaixo na hierarquia da mesma clínica). Gera link de nova senha sem enviar e-mail; registrado em audit_logs sem o link.
+- Recuperar senha (src/core/auth/actions.ts): se o envio falhar, avisa e orienta a pedir o link ao administrador; no sucesso, lembra do spam e do link do administrador.
+- Alterados: src/core/organizations/{invite,invite.test,actions}.ts, src/core/auth/actions.ts, src/app/(app)/equipe/page.tsx, src/shared/ui/form.tsx (tamanho sm), src/app/globals.css, .env.example, docs/wiki/06-fundacao-setup.md, docs/wiki/08-analise-etapas.md.
+- Testes: 29 unitários passaram (8 de convite/link), typecheck e next build passaram; tela Equipe renderizada no Chrome com dados fictícios. Não testado contra o Supabase real antes do deploy.
+- Pendente (dono do produto): configurar SMTP próprio no Supabase e então `AUTH_EMAIL_ENABLED=true` na Vercel.

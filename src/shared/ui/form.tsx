@@ -13,6 +13,7 @@ export function Form({
   children,
   className,
   variant = "primary",
+  size,
 }: {
   action: Action;
   submit: string;
@@ -20,6 +21,7 @@ export function Form({
   className?: string;
   /** Um botão primário por área: formulários secundários usam "secondary". */
   variant?: "primary" | "secondary";
+  size?: "sm";
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   return (
@@ -36,7 +38,11 @@ export function Form({
         </p>
       )}
       {state?.link && <CopyLink href={state.link} />}
-      <button className={variant === "primary" ? "btn primary" : "btn"} type="submit" disabled={pending}>
+      <button
+        className={["btn", variant === "primary" && "primary", size].filter(Boolean).join(" ")}
+        type="submit"
+        disabled={pending}
+      >
         {pending ? "Aguarde…" : submit}
       </button>
     </form>
