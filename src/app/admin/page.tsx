@@ -3,7 +3,7 @@ import { requireSuperAdmin } from "@/core/auth/session";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createOrganization, setOrganizationStatus } from "@/core/organizations/actions";
 import { Field, Form } from "@/shared/ui/form";
-import { Shell } from "@/shared/ui/shell";
+import { Shell, initials } from "@/shared/ui/shell";
 
 export const metadata: Metadata = { title: "Super Admin" };
 
@@ -24,11 +24,28 @@ export default async function AdminPage() {
   return (
     <Shell
       title="MED.IA Admin"
-      items={[{ href: "/admin", label: "Clínicas" }, ...(s.org ? [{ href: "/painel", label: "Minha clínica" }] : [])]}
+      sections={[
+        {
+          items: [
+            { href: "/admin", label: "Clínicas", icon: "shield" },
+            ...(s.org ? [{ href: "/painel", label: "Minha clínica", icon: "home" as const }] : []),
+          ],
+        },
+      ]}
       user={s.fullName}
+      subtitle="Super Admin"
+      badge="Equipe central"
     >
-      <h1>Clínicas</h1>
-      <div className="card scroll" style={{ padding: 0 }}>
+      <div className="head">
+        <div>
+          <h1>Clínicas</h1>
+          <p className="mut">
+            {orgs.length} {orgs.length === 1 ? "clínica" : "clínicas"} ·{" "}
+            {orgs.filter((o) => o.status === "active").length} ativas
+          </p>
+        </div>
+      </div>
+      <div className="card flush scroll">
         <table>
           <thead>
             <tr>
@@ -42,9 +59,14 @@ export default async function AdminPage() {
           <tbody>
             {orgs.map((o) => (
               <tr key={o.id}>
-                <td>{o.name}</td>
+                <td>
+                  <div className="who-cell">
+                    <span className="av sm">{initials(o.name)}</span>
+                    <span style={{ fontWeight: 600 }}>{o.name}</span>
+                  </div>
+                </td>
                 <td>{o.plan === "start" ? "Start" : "Professional"}</td>
-                <td>{o.memberships?.[0]?.count ?? 0}</td>
+                <td className="mono">{o.memberships?.[0]?.count ?? 0}</td>
                 <td>
                   <span className={`badge ${o.status === "active" ? "ok" : "er"}`}>
                     {o.status === "active" ? "Ativa" : "Suspensa"}
@@ -71,7 +93,7 @@ export default async function AdminPage() {
           </tbody>
         </table>
       </div>
-      <section className="card stack" style={{ maxWidth: 480 }}>
+      <section className="card stack" style={{ maxWidth: 560 }}>
         <h2>Nova clínica</h2>
         <Form action={createOrganization} submit="Criar e convidar">
           <Field label="Nome da clínica" name="name" />

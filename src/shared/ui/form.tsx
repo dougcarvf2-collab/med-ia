@@ -11,11 +11,14 @@ export function Form({
   submit,
   children,
   className,
+  variant = "primary",
 }: {
   action: Action;
   submit: string;
   children: ReactNode;
   className?: string;
+  /** Um botão primário por área: formulários secundários usam "secondary". */
+  variant?: "primary" | "secondary";
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   return (
@@ -31,7 +34,7 @@ export function Form({
           {state.ok}
         </p>
       )}
-      <button className="btn primary" type="submit" disabled={pending}>
+      <button className={variant === "primary" ? "btn primary" : "btn"} type="submit" disabled={pending}>
         {pending ? "Aguarde…" : submit}
       </button>
     </form>
@@ -56,7 +59,13 @@ export function Field({
   return (
     <label className="field">
       {label}
-      <input name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue} placeholder={placeholder} />
+      <input
+        name={name}
+        type={type}
+        autoComplete={autoComplete}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+      />
     </label>
   );
 }

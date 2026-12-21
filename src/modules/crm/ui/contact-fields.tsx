@@ -30,7 +30,9 @@ export function ContactFields({ v = {} }: { v?: Values }) {
           />
         </label>
         <label className="field">
-          E-mail <span className="hint">opcional</span>
+          <span className="lbl">
+            E-mail <span className="hint">opcional</span>
+          </span>
           <input name="email" type="email" defaultValue={v.email ?? undefined} autoComplete="off" />
         </label>
         <label className="field">
@@ -55,7 +57,9 @@ export function ContactFields({ v = {} }: { v?: Values }) {
         </label>
       </div>
       <label className="field">
-        Observações administrativas <span className="hint">sem informação clínica: o CRM não é prontuário</span>
+        <span className="lbl">
+          Observações administrativas <span className="hint">sem informação clínica: o CRM não é prontuário</span>
+        </span>
         <textarea name="notes" defaultValue={v.notes ?? undefined} maxLength={2000} />
       </label>
     </>

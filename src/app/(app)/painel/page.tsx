@@ -1,52 +1,123 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
-import { ROLE_LABEL } from "@/core/permissions";
-import { contactStats } from "@/modules/crm/queries";
+import { contactStats, recentContacts } from "@/modules/crm/queries";
+import { CONTACT_STATUS, STATUS_LABEL, formatPhone } from "@/modules/crm/schema";
+import { StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { Icon, type IconName } from "@/shared/ui/icons";
+import { initials } from "@/shared/ui/shell";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
+function greeting() {
+  const h = Number(
+    new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }),
+  );
+  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+}
+
+/** Primeiro nome, pulando títulos como "Dra." ou "Dr.". */
+function firstName(full: string) {
+  const parts = full.trim().split(/\s+/);
+  return parts.find((p) => !p.endsWith(".")) ?? parts[0] ?? "";
+}
+
 export default async function DashboardPage() {
   const s = await requireOrgSession("dashboard:view");
-  const st = await contactStats(s.org.id);
-  const tiles = [
-    { label: "Contatos", value: st.total, href: "/contatos" },
-    { label: "Novos (7 dias)", value: st.recent, href: "/contatos" },
-    { label: "Aguardando (novos)", value: st.novo, href: "/contatos?status=novo" },
-    { label: "Em atendimento", value: st.em_atendimento, href: "/contatos?status=em_atendimento" },
-    { label: "Agendados", value: st.agendado, href: "/contatos?status=agendado" },
-    { label: "Pacientes", value: st.paciente, href: "/contatos?status=paciente" },
+  const [st, recent] = await Promise.all([contactStats(s.org.id), recentContacts(s.org.id)]);
+  const tiles: { label: string; value: number; href: string; icon: IconName }[] = [
+    { label: "Contatos", value: st.total, href: "/contatos", icon: "users" },
+    { label: "Novos em 7 dias", value: st.recent, href: "/contatos", icon: "plus" },
+    { label: "Aguardando retorno", value: st.novo, href: "/contatos?status=novo", icon: "inbox" },
+    { label: "Agendados", value: st.agendado, href: "/contatos?status=agendado", icon: "cal" },
   ];
+  const max = Math.max(1, ...CONTACT_STATUS.map((k) => st[k]));
+
   return (
     <>
       <div className="head">
         <div>
-          <h1>Olá, {s.fullName.split(" ")[0]}</h1>
-          <p className="mut" style={{ margin: "4px 0 0" }}>
-            {s.org.name} · {ROLE_LABEL[s.role]} · Plano {s.org.plan === "start" ? "Start" : "Professional"}
-          </p>
+          <h1>
+            {greeting()}, {firstName(s.fullName)}
+          </h1>
+          <p className="mut">Resumo dos contatos da {s.org.name}.</p>
         </div>
         <Link href="/contatos/novo" className="btn primary">
-          Novo contato
+          <Icon name="plus" /> Novo contato
         </Link>
       </div>
-      <div className="stats">
+
+      <div className="kpis">
         {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className="card stat rowlink" style={{ textDecoration: "none" }}>
-            <span className="mut" style={{ fontSize: 13 }}>
+          <Link key={t.label} href={t.href} className="kpi">
+            <span className="k-top">
               {t.label}
+              <span className="k-ico">
+                <Icon name={t.icon} size={16} />
+              </span>
             </span>
             <b>{t.value}</b>
           </Link>
         ))}
       </div>
-      <section className="card stack">
-        <h2>Próximas etapas</h2>
-        <p className="mut" style={{ margin: 0 }}>
-          Atendimento pelo WhatsApp, agenda e automações chegam nas próximas etapas. Os contatos que você cadastrar agora
-          já estarão lá quando o WhatsApp for conectado.
-        </p>
-      </section>
+
+      <div className="g2">
+        <section className="card flush">
+          <div className="card-h">
+            <h2>Últimos contatos</h2>
+            <Link href="/contatos" className="btn ghost sm">
+              Ver todos
+            </Link>
+          </div>
+          {recent.length === 0 ? (
+            <div className="empty">
+              <span className="ico">
+                <Icon name="users" size={26} />
+              </span>
+              <h2>Nenhum contato ainda</h2>
+              <p className="mut">Cadastre o primeiro para começar.</p>
+            </div>
+          ) : (
+            <div>
+              {recent.map((c) => (
+                <Link key={c.id} href={`/contatos/${c.id}`} className="li">
+                  <span className="av">{initials(c.name)}</span>
+                  <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
+                    <span className="ell" style={{ fontWeight: 600 }}>
+                      {c.name}
+                    </span>
+                    <span className="mut small">{formatPhone(c.phone)}</span>
+                  </span>
+                  <StatusBadge status={c.status} />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="card stack">
+          <h2>Contatos por situação</h2>
+          <div className="bars">
+            {CONTACT_STATUS.map((k) => (
+              <Link
+                key={k}
+                href={`/contatos?status=${k}`}
+                className="r"
+                style={{ color: "inherit", textDecoration: "none" }}
+              >
+                <span>{STATUS_LABEL[k]}</span>
+                <span className="t">
+                  <i style={{ width: `${(st[k] / max) * 100}%` }} />
+                </span>
+                <span className="mono" style={{ textAlign: "right" }}>
+                  {st[k]}
+                </span>
+              </Link>
+            ))}
+          </div>
+          <p className="mut small">Atendimento pelo WhatsApp, agenda e automações chegam nas próximas etapas.</p>
+        </section>
+      </div>
     </>
   );
 }

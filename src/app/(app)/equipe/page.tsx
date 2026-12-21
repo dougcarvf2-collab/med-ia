@@ -4,6 +4,7 @@ import { createClient } from "@/infrastructure/supabase/server";
 import { inviteMember, removeMember } from "@/core/organizations/actions";
 import { PLAN_SEATS, ROLE_LABEL, assignableRoles, can, type Role } from "@/core/permissions";
 import { Field, Form } from "@/shared/ui/form";
+import { initials } from "@/shared/ui/shell";
 
 export const metadata: Metadata = { title: "Equipe" };
 
@@ -16,20 +17,26 @@ export default async function TeamPage() {
     .eq("organization_id", s.org.id)
     .order("created_at");
 
-  const rows = (members ?? []) as unknown as { user_id: string; role: Role; profiles: { full_name: string | null } | null }[];
+  const rows = (members ?? []) as unknown as {
+    user_id: string;
+    role: Role;
+    profiles: { full_name: string | null } | null;
+  }[];
   const limit = PLAN_SEATS[s.org.plan];
   const manage = can(s.role, "team:manage");
   const roles = assignableRoles(s.role);
 
   return (
     <>
-      <div>
-        <h1>Equipe</h1>
-        <p className="mut" style={{ margin: "4px 0 0" }}>
-          {rows.length} de {limit} usuários no plano {s.org.plan === "start" ? "Start" : "Professional"}
-        </p>
+      <div className="head">
+        <div>
+          <h1>Equipe</h1>
+          <p className="mut">
+            {rows.length} de {limit} usuários no plano {s.org.plan === "start" ? "Start" : "Professional"}
+          </p>
+        </div>
       </div>
-      <div className="card scroll" style={{ padding: 0 }}>
+      <div className="card flush scroll">
         <table>
           <thead>
             <tr>
@@ -41,9 +48,17 @@ export default async function TeamPage() {
           <tbody>
             {rows.map((m) => (
               <tr key={m.user_id}>
-                <td>{m.profiles?.full_name ?? "—"}</td>
                 <td>
-                  <span className="badge">{ROLE_LABEL[m.role]}</span>
+                  <div className="who-cell">
+                    <span className="av sm">{initials(m.profiles?.full_name ?? "?")}</span>
+                    <span style={{ fontWeight: 600 }}>
+                      {m.profiles?.full_name ?? "—"}
+                      {m.user_id === s.userId && <span className="mut small"> (você)</span>}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <span className={`badge ${m.role === "attendant" ? "" : "br"}`}>{ROLE_LABEL[m.role]}</span>
                 </td>
                 <td style={{ textAlign: "right" }}>
                   {manage && m.user_id !== s.userId && assignableRoles(s.role).includes(m.role) && (
@@ -61,7 +76,7 @@ export default async function TeamPage() {
         </table>
       </div>
       {manage && (
-        <section className="card stack" style={{ maxWidth: 480 }}>
+        <section className="card stack" style={{ maxWidth: 560 }}>
           <h2>Convidar pessoa</h2>
           {rows.length >= limit ? (
             <p className="msg err">Limite de usuários do plano atingido.</p>

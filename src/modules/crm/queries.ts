@@ -36,7 +36,8 @@ export async function listContacts(orgId: string, f: ListFilters) {
   const term = searchTerm(f.q);
   if (term) {
     const digits = term.replace(/\D/g, "");
-    query = digits.length >= 4 ? query.or(`name.ilike.%${term}%,phone.like.%${digits}%`) : query.ilike("name", `%${term}%`);
+    query =
+      digits.length >= 4 ? query.or(`name.ilike.%${term}%,phone.like.%${digits}%`) : query.ilike("name", `%${term}%`);
   }
 
   const [{ data, count, error }, tags] = await Promise.all([query, listTags(orgId)]);
@@ -130,7 +131,7 @@ export async function contactStats(orgId: string) {
   const [total, recent, ...byStatus] = await Promise.all([
     supabase.from("contacts").select("id", head).eq("organization_id", orgId),
     supabase.from("contacts").select("id", head).eq("organization_id", orgId).gte("created_at", since),
-    ...(["novo", "em_atendimento", "agendado", "paciente"] as const).map((s) =>
+    ...(["novo", "em_atendimento", "agendado", "paciente", "inativo"] as const).map((s) =>
       supabase.from("contacts").select("id", head).eq("organization_id", orgId).eq("status", s),
     ),
   ]);
@@ -141,5 +142,18 @@ export async function contactStats(orgId: string) {
     em_atendimento: byStatus[1].count ?? 0,
     agendado: byStatus[2].count ?? 0,
     paciente: byStatus[3].count ?? 0,
+    inativo: byStatus[4].count ?? 0,
   };
+}
+
+/** Últimos contatos cadastrados, para o painel. */
+export async function recentContacts(orgId: string, limit = 6) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("contacts")
+    .select("id,name,phone,status,created_at")
+    .eq("organization_id", orgId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return (data ?? []) as Pick<ContactRow, "id" | "name" | "phone" | "status" | "created_at">[];
 }

@@ -50,3 +50,10 @@ Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido co
 ## 2026-12-21 — Convites do painel do Supabase
 - Convites e recuperações do Supabase chegam com a sessão no fragmento do link (#access_token), que o servidor não recebe. Criados src/infrastructure/supabase/browser.ts e src/core/auth/link-session.tsx; a tela de login grava a sessão e leva para "Criar senha". Alterado src/app/login/page.tsx.
 - Testes: typecheck, 13 testes e build passaram. Fluxo com e-mail real não testado.
+
+## 2026-12-21 — Design do protótipo aplicado ao app real + análise das etapas
+- Pedido: "melhore o design de acordo com o que foi planejado e analise as etapas".
+- Criados: src/shared/ui/{icons,auth-layout,shell-frame}.tsx, docs/wiki/08-analise-etapas.md.
+- Alterados: globals.css (tokens e componentes do protótipo), layout raiz (JetBrains Mono), shell e nav-link (ícones, seções, gaveta no celular, "Em breve" para etapas futuras), form.tsx (variante secundária), telas de acesso, painel, contatos (lista, novo, ficha), equipe, configurações, Super Admin; queries.ts (+ recentContacts, contagem de inativos).
+- Preservado: regras de negócio, ações e banco sem mudança.
+- Testes: typecheck, 13 testes e build passaram. Telas renderizadas no Chrome (desktop e celular) com dados fictícios.
