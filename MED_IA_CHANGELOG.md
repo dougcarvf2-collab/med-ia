@@ -42,3 +42,7 @@ Pedido do dono do produto: "desenvolva a etapa 1 e 2 do CRM e publique". Lido co
 ## 2026-12-21 — Endereço do site automático
 - Criado src/core/site-url.ts: links de convite e recuperação usam NEXT_PUBLIC_SITE_URL ou, sem ela (ou com localhost), o domínio em que o site foi acessado. Alterados src/core/auth/actions.ts e src/core/organizations/actions.ts.
 - Testes: typecheck e 13 testes passaram.
+
+## 2026-12-21 — Produção: Supabase (São Paulo) e Vercel
+- Projeto Supabase criado; migrações 0001, 0002 e 0003 aplicadas. Deploy na Vercel concluído (https://med-ia-neon.vercel.app).
+- Criada supabase/migrations/0003_hardening.sql: tira das funções de gatilho a permissão de execução pela API e restringe as funções de RLS a usuários logados (alertas do Security Advisor). crm.sql passou com a 0003 no PostgreSQL local.
