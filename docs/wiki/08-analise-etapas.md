@@ -37,7 +37,7 @@ Aprovar as Etapas 04 e 05, resolver os itens 1 a 3 acima (pequenos) e então ini
 - **Etapa 07 — AI Engine / SDR IA:** não iniciada (no MVP; sem orçamento de tokens definido).
 - **Etapa 08 — Automações e Agenda:** não iniciadas (inclui mensagens de modelo para fora da janela de 24h).
 - **Etapa 10 — Testes, segurança e entrega:** não iniciada (CI, limite de tentativas de login, teste de isolamento no Supabase real).
-- **Do protótipo, ainda fora do app:** página institucional antes do login; cor e logo da clínica.
+- **Do protótipo, ainda fora do app:** cor e logo da clínica. (Página institucional feita em 21/12.)
 - **Super Admin:** trocar plano da clínica e ver a equipe de cada clínica.
 - **CRM:** confirmação ao excluir contato; tela para renomear e apagar etiquetas.
 - **Configuração:** SMTP próprio; conferir no Supabase a Site URL, as Redirect URLs e o cadastro público desligado.

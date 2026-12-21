@@ -90,3 +90,11 @@ Autorizada pelo dono do produto ("Etapa 4 e 5 estão aprovados pode implementar"
 - Alterados: src/core/organizations/{invite,invite.test,actions}.ts, src/core/auth/actions.ts, src/app/(app)/equipe/page.tsx, src/shared/ui/form.tsx (tamanho sm), src/app/globals.css, .env.example, docs/wiki/06-fundacao-setup.md, docs/wiki/08-analise-etapas.md.
 - Testes: 29 unitários passaram (8 de convite/link), typecheck e next build passaram; tela Equipe renderizada no Chrome com dados fictícios. Não testado contra o Supabase real antes do deploy.
 - Pendente (dono do produto): configurar SMTP próprio no Supabase e então `AUTH_EMAIL_ENABLED=true` na Vercel.
+
+## 2026-12-21 — Página institucional antes do login
+Pedida pelo dono do produto. O protótipo não tinha essa tela desenhada; feita com os tokens e componentes do Design System.
+- `/` deixa de redirecionar e vira a página institucional pública: topo com Entrar, apresentação com prévia da caixa de atendimento (dados fictícios), recursos (WhatsApp, contatos, equipe; agenda, automações e SDR IA marcados "Em breve"), como funciona, dados protegidos e limites do produto (não é prontuário, sem orientação clínica), planos Start (2 usuários) e Professional (5 usuários) sem preço ("sob consulta").
+- Quem já entrou vê "Ir para o painel". Links de convite que caírem em `/` continuam funcionando (LinkSession na página).
+- Opcional: `NEXT_PUBLIC_CONTACT_WHATSAPP` liga o botão "Quero conhecer" para o WhatsApp comercial; vazio, a página mostra só Entrar.
+- Alterados: src/app/page.tsx, src/app/globals.css (classes `lp-`), src/infrastructure/supabase/middleware.ts (`/` público), .env.example, docs/wiki/08-analise-etapas.md.
+- Testes: typecheck, 29 testes unitários e next build passaram; página renderizada no Chrome em desktop e celular.
