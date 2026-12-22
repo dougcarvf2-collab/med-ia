@@ -6,6 +6,7 @@ import { can } from "@/core/permissions";
 import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
 import { getContact, type ContactEvent } from "@/modules/crm/queries";
 import { contactAppointments } from "@/modules/agenda/queries";
+import { setOptOut } from "@/modules/campanhas/actions";
 import { APPT_KIND_LABEL, APPT_STATUS_LABEL, APPT_STATUS_TONE, dayLabel, dayOf, timeOf } from "@/modules/agenda/schema";
 import { openConversationFor } from "@/modules/atendimento/queries";
 import {
@@ -186,6 +187,22 @@ export default async function ContactPage({
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="card row" style={{ justifyContent: "space-between" }}>
+            <div>
+              <h2>Campanhas</h2>
+              <p className="mut small" style={{ marginTop: 4 }}>
+                {c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
+              </p>
+            </div>
+            <form action={setOptOut}>
+              <input type="hidden" name="id" value={c.id} />
+              <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
+              <button className="btn sm" type="submit">
+                {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
+              </button>
+            </form>
           </section>
 
           <section className="card stack">

@@ -85,7 +85,7 @@ export async function getContact(orgId: string, id: string) {
   const [{ data: contact }, { data: links }, { data: events }] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id,name,phone,email,status,source,notes,created_at,updated_at")
+      .select("id,name,phone,email,status,source,notes,opt_out,created_at,updated_at")
       .eq("organization_id", orgId)
       .eq("id", id)
       .maybeSingle(),

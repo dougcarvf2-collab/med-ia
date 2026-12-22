@@ -3,7 +3,13 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/recuperar-senha", "/auth/callback", "/api/whatsapp/webhook"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/recuperar-senha",
+  "/auth/callback",
+  "/api/whatsapp/webhook",
+  "/api/campanhas/executar",
+];
 
 /** Renova a sessão a cada requisição e manda quem não entrou para o login. */
 export async function updateSession(request: NextRequest) {

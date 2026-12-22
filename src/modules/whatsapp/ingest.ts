@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { phoneVariants, statusAdvances, type InboundMessage, type StatusUpdate } from "./webhook";
+import { isOptOutReply } from "@/modules/campanhas/schema";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -24,7 +25,7 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
   const variants = phoneVariants(m.from);
   let { data: contact } = await db
     .from("contacts")
-    .select("id,status")
+    .select("id,status,opt_out")
     .eq("organization_id", org)
     .in("phone", variants)
     .limit(1)
@@ -35,13 +36,13 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
     const created = await db
       .from("contacts")
       .insert({ organization_id: org, name, phone: m.from, source: "whatsapp", created_by: null })
-      .select("id,status")
+      .select("id,status,opt_out")
       .single();
     if (created.error) {
       // corrida com outro webhook do mesmo número
       const again = await db
         .from("contacts")
-        .select("id,status")
+        .select("id,status,opt_out")
         .eq("organization_id", org)
         .in("phone", variants)
         .limit(1)
@@ -100,6 +101,11 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
       unread_count: (conv.unread_count ?? 0) + 1,
     })
     .eq("id", conv.id);
+
+  // "SAIR", "PARAR"…: o contato deixa de receber campanhas (a conversa segue normal).
+  if (m.kind === "text" && !contact.opt_out && isOptOutReply(m.body)) {
+    await db.from("contacts").update({ opt_out: true }).eq("id", contact.id);
+  }
 
   // Contato novo ou inativo que escreve passa a "Em atendimento".
   if (contact.status === "novo" || contact.status === "inativo") {

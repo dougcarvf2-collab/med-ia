@@ -11,17 +11,48 @@ export async function sendText(opts: {
   to: string;
   body: string;
 }): Promise<SendResult> {
+  return post(opts.phoneNumberId, opts.token, {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: opts.to,
+    type: "text",
+    text: { preview_url: false, body: opts.body },
+  });
+}
+
+/**
+ * Envia um modelo aprovado pela Meta (única forma de escrever fora da janela de 24h).
+ * `params` preenche {{1}}, {{2}}… do corpo do modelo, na ordem.
+ */
+export async function sendTemplate(opts: {
+  phoneNumberId: string;
+  token: string;
+  to: string;
+  name: string;
+  lang: string;
+  params: string[];
+}): Promise<SendResult> {
+  return post(opts.phoneNumberId, opts.token, {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: opts.to,
+    type: "template",
+    template: {
+      name: opts.name,
+      language: { code: opts.lang },
+      ...(opts.params.length
+        ? { components: [{ type: "body", parameters: opts.params.map((text) => ({ type: "text", text })) }] }
+        : {}),
+    },
+  });
+}
+
+async function post(phoneNumberId: string, token: string, payload: unknown): Promise<SendResult> {
   try {
-    const res = await fetch(`${graph()}/${opts.phoneNumberId}/messages`, {
+    const res = await fetch(`${graph()}/${phoneNumberId}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${opts.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: opts.to,
-        type: "text",
-        text: { preview_url: false, body: opts.body },
-      }),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
     });
     const json = (await res.json().catch(() => ({}))) as {

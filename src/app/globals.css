@@ -325,7 +325,7 @@ tr.link { position: relative; cursor: pointer; }
 .seg a { display: inline-flex; align-items: center; padding: 0 14px; color: var(--ink); text-decoration: none; font-weight: 500; }
 .seg a + a { border-left: 1px solid var(--bds); }
 .seg a[aria-current="page"] { background: var(--brsoft); color: var(--br); font-weight: 600; }
-.chip .dot { width: 8px; height: 8px; border-radius: 9px; background: var(--mut); }
+.chip .dot, .chip-check .dot { width: 8px; height: 8px; border-radius: 9px; background: var(--mut); }
 .dot[data-c="teal"] { background: var(--br); }
 .dot[data-c="green"] { background: var(--ok); }
 .dot[data-c="red"] { background: var(--er); }
@@ -354,3 +354,18 @@ tr.link { position: relative; cursor: pointer; }
 .mini-appts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .mini-appts li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--s3); }
 .mini-appts li:first-child { border-top: 0; }
+
+/* Campanhas */
+.fs { border: 1px solid var(--bd); border-radius: 12px; padding: 16px; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.fs legend { padding: 0 6px; font-weight: 600; font-size: 14px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.check input, .chip-check input { width: 18px; height: 18px; flex: none; accent-color: var(--br); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-check { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--bd); border-radius: 99px; background: var(--card); font-size: 13px; font-weight: 500; cursor: pointer; }
+.chip-check:has(input:checked) { border-color: var(--br); background: var(--brsoft); color: var(--br); }
+.progress { display: block; height: 6px; border-radius: 9px; background: var(--s3); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--br); border-radius: 9px; }
+.wa-preview { background: var(--brsoft); border-radius: 12px 12px 12px 4px; padding: 10px 12px; white-space: pre-wrap; font-size: 14px; line-height: 20px; }
+.inline-form { gap: 8px; align-items: flex-end; }
+.inline-form .msg { max-width: 320px; }
+.kpi b small { font-size: 13px; font-family: inherit; font-weight: 500; }
