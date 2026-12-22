@@ -52,9 +52,17 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
             {filtered ? " encontrados" : " cadastrados"}
           </p>
         </div>
-        <Link href="/contatos/novo" className="btn primary">
-          <Icon name="plus" /> Novo contato
-        </Link>
+        <div className="row" style={{ gap: 8 }}>
+          <nav className="seg" aria-label="Visualização">
+            <Link href="/contatos" aria-current="page">
+              Lista
+            </Link>
+            <Link href="/contatos/quadro">Quadro</Link>
+          </nav>
+          <Link href="/contatos/novo" className="btn primary">
+            <Icon name="plus" /> Novo contato
+          </Link>
+        </div>
       </div>
 
       <nav className="chips" aria-label="Filtrar por situação">

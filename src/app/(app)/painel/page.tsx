@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
 import { contactStats, recentContacts } from "@/modules/crm/queries";
 import { inboxCounts } from "@/modules/atendimento/queries";
+import { listAppointments } from "@/modules/agenda/queries";
+import { APPT_KIND_LABEL, APPT_STATUS_LABEL, APPT_STATUS_TONE, timeOf, today } from "@/modules/agenda/schema";
 import { CONTACT_STATUS, STATUS_LABEL, formatPhone } from "@/modules/crm/schema";
 import { StatusBadge } from "@/modules/crm/ui/contact-fields";
 import { Icon, type IconName } from "@/shared/ui/icons";
@@ -25,14 +27,17 @@ function firstName(full: string) {
 
 export default async function DashboardPage() {
   const s = await requireOrgSession("dashboard:view");
-  const [st, recent, inbox] = await Promise.all([
+  const [st, recent, inbox, appts] = await Promise.all([
     contactStats(s.org.id),
     recentContacts(s.org.id),
     inboxCounts(s.org.id, s.userId),
+    listAppointments(s.org.id, today(), 1),
   ]);
+  const todayAppts = appts.filter((a) => a.status !== "cancelado");
   const tiles: { label: string; value: number; href: string; icon: IconName }[] = [
     { label: "Conversas pendentes", value: inbox.pendentes, href: "/atendimento?aba=pendentes", icon: "inbox" },
     { label: "Minhas conversas", value: inbox.minhas, href: "/atendimento?aba=minhas", icon: "chat" },
+    { label: "Horários hoje", value: todayAppts.length, href: "/agenda", icon: "cal" },
     { label: "Contatos", value: st.total, href: "/contatos", icon: "users" },
     { label: "Novos em 7 dias", value: st.recent, href: "/contatos", icon: "plus" },
   ];
@@ -120,9 +125,39 @@ export default async function DashboardPage() {
               </Link>
             ))}
           </div>
-          <p className="mut small">Agenda e automações chegam nas próximas etapas.</p>
         </section>
       </div>
+
+      <section className="card flush">
+        <div className="card-h">
+          <h2>Horários de hoje</h2>
+          <Link href="/agenda" className="btn ghost sm">
+            Abrir agenda
+          </Link>
+        </div>
+        {todayAppts.length === 0 ? (
+          <p className="mut" style={{ padding: 20 }}>
+            Nenhum horário marcado para hoje.
+          </p>
+        ) : (
+          <div>
+            {todayAppts.map((a) => (
+              <Link key={a.id} href={`/contatos/${a.contact.id}`} className="li">
+                <span className="mono" style={{ width: 48, fontWeight: 500 }}>
+                  {timeOf(a.starts_at)}
+                </span>
+                <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
+                  <span className="ell" style={{ fontWeight: 600 }}>
+                    {a.contact.name}
+                  </span>
+                  <span className="mut small">{APPT_KIND_LABEL[a.kind]}</span>
+                </span>
+                <span className={`badge ${APPT_STATUS_TONE[a.status]}`}>{APPT_STATUS_LABEL[a.status]}</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -18,6 +18,8 @@ const PERMISSIONS = {
   "inbox:view": ["owner", "admin", "attendant"],
   "inbox:reply": ["owner", "admin", "attendant"],
   "whatsapp:manage": ["owner", "admin"],
+  "agenda:view": ["owner", "admin", "attendant"],
+  "agenda:edit": ["owner", "admin", "attendant"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

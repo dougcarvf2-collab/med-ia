@@ -63,7 +63,10 @@ export const contactInput = z.object({
     .transform((v, ctx) => {
       const p = normalizePhone(v);
       if (!p) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Telefone inválido. Use DDD + número, ex.: (11) 99999-0000." });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Telefone inválido. Use DDD + número, ex.: (11) 99999-0000.",
+        });
         return z.NEVER;
       }
       return p;
@@ -102,5 +105,17 @@ export const PAGE_SIZE = 25;
 
 /** Texto de busca seguro para o filtro "ilike" do PostgREST (sem curingas nem separadores). */
 export function searchTerm(q: string): string {
-  return q.replace(/[%_*,().\\]/g, " ").replace(/\s+/g, " ").trim();
+  return q
+    .replace(/[%_*,().\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
+
+export const boardFilters = z.object({
+  q: z.string().trim().max(80).catch(""),
+  tag: z.string().uuid().optional().catch(undefined),
+  source: z.enum(CONTACT_SOURCE).optional().catch(undefined),
+});
+export type BoardFilters = z.infer<typeof boardFilters>;
+/** Máximo de cartões carregados no quadro (o resto aparece filtrando ou na lista). */
+export const BOARD_LIMIT = 300;

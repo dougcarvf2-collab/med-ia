@@ -10,12 +10,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/painel", label: "Visão geral", icon: "home" },
         { href: "/atendimento", label: "Atendimento", icon: "chat" },
         { href: "/contatos", label: "Contatos", icon: "users" },
+        { href: "/agenda", label: "Agenda", icon: "cal" },
       ],
-      // Etapas 07 e 08 do roadmap: aparecem para a equipe saber o que vem.
-      soon: [
-        { label: "Agenda", icon: "cal" },
-        { label: "Automações", icon: "zap" },
-      ],
+      // Etapa 08 do roadmap: aparece para a equipe saber o que vem.
+      soon: [{ label: "Automações", icon: "zap" }],
     },
     {
       label: "Gestão",

@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/infrastructure/supabase/server";
-import { PAGE_SIZE, searchTerm, type ContactStatus, type ListFilters } from "./schema";
+import { BOARD_LIMIT, PAGE_SIZE, searchTerm, type BoardFilters, type ContactStatus, type ListFilters } from "./schema";
 
 export type Tag = { id: string; name: string; color: string };
 export type ContactRow = {
@@ -156,4 +156,61 @@ export async function recentContacts(orgId: string, limit = 6) {
     .order("created_at", { ascending: false })
     .limit(limit);
   return (data ?? []) as Pick<ContactRow, "id" | "name" | "phone" | "status" | "created_at">[];
+}
+
+export type BoardCard = Pick<ContactRow, "id" | "name" | "phone" | "status" | "tags"> & {
+  source: string;
+  updated_at: string;
+};
+
+/** Contatos do quadro (todas as situações), com filtros por busca, etiqueta e origem. */
+export async function listBoard(orgId: string, f: BoardFilters) {
+  const supabase = await createClient();
+  const tagJoin = f.tag ? "contact_tags!inner(tag_id)" : "contact_tags(tag_id)";
+  let query = supabase
+    .from("contacts")
+    .select(`id,name,phone,status,source,updated_at,${tagJoin}`)
+    .eq("organization_id", orgId)
+    .order("updated_at", { ascending: false })
+    .limit(BOARD_LIMIT + 1);
+  if (f.tag) query = query.eq("contact_tags.tag_id", f.tag);
+  if (f.source) query = query.eq("source", f.source);
+  const term = searchTerm(f.q);
+  if (term) {
+    const digits = term.replace(/\D/g, "");
+    query =
+      digits.length >= 4 ? query.or(`name.ilike.%${term}%,phone.like.%${digits}%`) : query.ilike("name", `%${term}%`);
+  }
+  const [{ data, error }, tags] = await Promise.all([query, listTags(orgId)]);
+  if (error) throw new Error("board_list_failed");
+  const byId = new Map(tags.map((t) => [t.id, t]));
+  const rows = (data ?? []).slice(0, BOARD_LIMIT);
+  const cards: BoardCard[] = rows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    status: c.status,
+    source: c.source,
+    updated_at: c.updated_at,
+    tags: ((c as unknown as { contact_tags: { tag_id: string }[] }).contact_tags ?? [])
+      .map((l) => byId.get(l.tag_id))
+      .filter((t): t is Tag => !!t),
+  }));
+  // Com filtro por etiqueta, o join interno traz só a filtrada: busca as demais.
+  if (f.tag && cards.length) {
+    const { data: all } = await supabase
+      .from("contact_tags")
+      .select("contact_id,tag_id")
+      .in(
+        "contact_id",
+        cards.map((r) => r.id),
+      );
+    const map = new Map<string, Tag[]>();
+    (all ?? []).forEach((l) => {
+      const t = byId.get(l.tag_id);
+      if (t) map.set(l.contact_id, [...(map.get(l.contact_id) ?? []), t]);
+    });
+    cards.forEach((r) => (r.tags = map.get(r.id) ?? []));
+  }
+  return { cards, tags, truncated: (data ?? []).length > BOARD_LIMIT };
 }

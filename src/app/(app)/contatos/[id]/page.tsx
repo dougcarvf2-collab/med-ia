@@ -5,6 +5,8 @@ import { requireOrgSession } from "@/core/auth/session";
 import { can } from "@/core/permissions";
 import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
 import { getContact, type ContactEvent } from "@/modules/crm/queries";
+import { contactAppointments } from "@/modules/agenda/queries";
+import { APPT_KIND_LABEL, APPT_STATUS_LABEL, APPT_STATUS_TONE, dayLabel, dayOf, timeOf } from "@/modules/agenda/schema";
 import { openConversationFor } from "@/modules/atendimento/queries";
 import {
   CONTACT_STATUS,
@@ -64,7 +66,10 @@ export default async function ContactPage({
   const data = await getContact(s.org.id, id);
   if (!data) notFound();
   const { contact: c, tags, events } = data;
-  const conversationId = await openConversationFor(s.org.id, c.id);
+  const [conversationId, appts] = await Promise.all([
+    openConversationFor(s.org.id, c.id),
+    contactAppointments(s.org.id, c.id),
+  ]);
   const created = (await searchParams).criado === "1";
 
   return (
@@ -109,6 +114,9 @@ export default async function ContactPage({
               Aplicar
             </button>
           </form>
+          <Link className="btn" href={`/agenda/novo?contato=${c.id}`}>
+            <Icon name="cal" /> Agendar
+          </Link>
           {conversationId ? (
             <Link className="btn" href={`/atendimento?aba=todas&c=${conversationId}`}>
               <Icon name="chat" /> Abrir conversa
@@ -156,6 +164,30 @@ export default async function ContactPage({
         </div>
 
         <div className="stack">
+          <section className="card stack">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <h2>Agenda</h2>
+              <Link href={`/agenda/novo?contato=${c.id}`} className="btn ghost sm">
+                <Icon name="plus" size={16} /> Novo horário
+              </Link>
+            </div>
+            {appts.length === 0 ? (
+              <p className="mut">Nenhum horário recente ou futuro.</p>
+            ) : (
+              <ul className="mini-appts">
+                {appts.map((a) => (
+                  <li key={a.id}>
+                    <Link href={`/agenda?dia=${dayOf(a.starts_at)}`} className="mono small">
+                      {dayLabel(dayOf(a.starts_at), { day: "2-digit", month: "2-digit" })} {timeOf(a.starts_at)}
+                    </Link>
+                    <span className="grow small">{APPT_KIND_LABEL[a.kind]}</span>
+                    <span className={`badge ${APPT_STATUS_TONE[a.status]}`}>{APPT_STATUS_LABEL[a.status]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <section className="card stack">
             <h2>Etiquetas</h2>
             {tags.length ? (

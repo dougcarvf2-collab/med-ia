@@ -98,3 +98,10 @@ Pedida pelo dono do produto. O protótipo não tinha essa tela desenhada; feita 
 - Opcional: `NEXT_PUBLIC_CONTACT_WHATSAPP` liga o botão "Quero conhecer" para o WhatsApp comercial; vazio, a página mostra só Entrar.
 - Alterados: src/app/page.tsx, src/app/globals.css (classes `lp-`), src/infrastructure/supabase/middleware.ts (`/` público), .env.example, docs/wiki/08-analise-etapas.md.
 - Testes: typecheck, 29 testes unitários e next build passaram; página renderizada no Chrome em desktop e celular.
+
+## 2026-12-21 — Agenda básica, quadro kanban de contatos e dados de demonstração
+Pedido do dono do produto ("gerar em mock atendimentos e contatos... a parte de agenda e o quadro kanban com filtros das etiquetas"). Antecipa a parte de agenda da Etapa 08; automações seguem não iniciadas.
+- **Criados:** supabase/migrations/0005_agenda.sql (aplicada no Supabase de produção), supabase/tests/agenda.sql, supabase/seed/demo_clinica_exemplo.sql (executado na Clínica Exemplo), src/modules/agenda/{schema,schema.test,queries,actions}.ts, src/app/(app)/agenda/{page,novo/page}.tsx, src/app/(app)/contatos/quadro/page.tsx, src/modules/crm/ui/board.tsx, src/shared/ui/auto-submit.tsx, docs/wiki/10-agenda-e-quadro.md.
+- **Alterados:** menu (Agenda deixa de ser "Em breve"), painel (horários de hoje), ficha do contato (Agendar e próximos horários), lista de contatos (Lista | Quadro), src/modules/crm/{queries,schema}.ts, src/core/permissions.ts (agenda:view/edit), globals.css, MED_IA_ROADMAP.md.
+- **Testes executados:** agenda.sql, crm.sql, whatsapp.sql e isolation.sql no PostgreSQL local passaram; mutações (tirar o gatilho de clínica cruzada; deixar atendente apagar) fizeram agenda.sql falhar, como deveria. 35 testes unitários (6 novos de datas e formulário da agenda), typecheck e next build passaram. Script de demonstração testado no PostgreSQL local (e não duplica se rodado duas vezes). Telas renderizadas no Chrome com dados fictícios (desktop e celular).
+- **Não executado:** agenda.sql no Supabase de produção.
