@@ -144,3 +144,15 @@ Pedido do dono do produto: "Aplique o plano usando a opção um" (conector próp
 - **Testes executados:** 51 testes unitários do site e 9 do conector, typecheck dos dois e next build; os 7 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com site, banco e conector locais: QR code **real** do WhatsApp exibido na tela (sem leitura); com WhatsApp **simulado**, conectar, receber, responder, falha, troca de processo sem perder a fila, campanha, sessão encerrada, nova leitura e desconectar; imagem do contêiner montada, ligada e desligada.
 - **NÃO executados:** número real conectado; estabilidade por dias; memória por número conectado.
 - **Pendente:** teste com número reserva por 7 dias; plano Pro da Vercel para uso contínuo.
+
+## 2026-12-23 — Página inicial nova e logo
+Pedido do dono do produto: refazer só a página antes do login, com imagens, animações, logo e provas sociais. Nome confirmado: MED.IA.
+- **Análise da página anterior:** nenhuma imagem do sistema, tudo em blocos iguais, sem movimento, sem marca própria; Agenda aparecia como "Em breve", embora já exista.
+- **Criados:** src/app/_home/ (textos, cena da abertura, telas do sistema, depoimentos, animações, logo) e public/marca/ (logo em SVG para fundo claro, fundo escuro e símbolo).
+- **Alterados:** src/app/page.tsx; globals.css (só o token da fonte de títulos, usada apenas nesta página).
+- **Imagens:** capturas do próprio sistema com contatos fictícios.
+- **Depoimentos:** seção pronta em src/app/_home/content.ts (`TESTIMONIALS`), oculta enquanto não houver depoimentos reais e autorizados.
+- **Preservado:** entrada por link de convite, botão comercial opcional, login e telas internas (que continuam com o símbolo anterior).
+- **Testes executados:** typecheck, 50 testes unitários e next build; página no Chromium em computador, tablet, celular, modo escuro, movimento reduzido e sem JavaScript.
+- **NÃO executados:** Safari e Firefox.
+- **Pendente (dono do produto):** depoimentos reais com autorização; aprovação da logo.
