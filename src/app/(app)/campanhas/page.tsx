@@ -27,7 +27,7 @@ export default async function CampaignsPage() {
       <div className="head">
         <div>
           <h1>Campanhas</h1>
-          <p className="mut">Mensagens de modelo aprovadas pela Meta, enviadas para um grupo de contatos.</p>
+          <p className="mut">Uma mensagem para um grupo de contatos da clínica.</p>
         </div>
         <Link href="/campanhas/nova" className="btn primary">
           <Icon name="plus" /> Nova campanha
@@ -85,7 +85,7 @@ export default async function CampaignsPage() {
                         <Link href={`/campanhas/${c.id}`} className="rowlink">
                           {c.name}
                         </Link>
-                        <div className="small mut mono">{c.template_name}</div>
+                        <div className="small mut mono">{c.template_name ?? "WhatsApp Web"}</div>
                       </td>
                       <td>
                         <span className={`badge ${CAMPAIGN_STATUS_TONE[c.status]}`}>

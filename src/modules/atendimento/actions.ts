@@ -8,13 +8,18 @@ import type { FormState } from "@/core/auth/actions";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
 import { normalizePhone } from "@/modules/crm/schema";
+import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { checkConnection, sendText } from "@/modules/whatsapp/client";
+import { PAIR_MINUTES, hashSecret, newPairCode, showPairCode } from "@/modules/whatsapp/web";
 import { windowOpen } from "@/modules/whatsapp/webhook";
 
 const uuid = z.string().uuid();
 const done = () => revalidatePath("/atendimento");
 
-/** Responde ao paciente pela API oficial. Só dentro da janela de 24h (regra da Meta). */
+/**
+ * Responde ao paciente. Pelo WhatsApp Web, a mensagem entra na fila e a extensão envia em segundos.
+ * Pela API oficial, só dentro da janela de 24h (regra da Meta).
+ */
 export async function sendReply(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("inbox:reply");
   const parsed = z
@@ -32,19 +37,24 @@ export async function sendReply(_: FormState, form: FormData): Promise<FormState
     .maybeSingle();
   if (!conv) return { error: "Conversa não encontrada." };
   if (conv.status !== "open") return { error: "Reabra a conversa para responder." };
-  if (!windowOpen(conv.last_inbound_at)) {
+
+  const admin = createAdminClient();
+  const { channel } = await whatsappChannel(admin, s.org.id);
+  if (!channel) return { error: "Conecte o WhatsApp da clínica em Configurações." };
+  if (channel === "cloud" && !windowOpen(conv.last_inbound_at)) {
     return {
       error: "Passaram 24h da última mensagem do paciente. A Meta só permite mensagem de modelo aprovada (Etapa 08).",
     };
   }
 
-  const admin = createAdminClient();
-  const { data: account } = await admin
-    .from("whatsapp_accounts")
-    .select("phone_number_id,access_token,status")
-    .eq("organization_id", s.org.id)
-    .maybeSingle();
-  if (!account || account.status !== "active") return { error: "Conecte o WhatsApp da clínica em Configurações." };
+  const { data: account } =
+    channel === "cloud"
+      ? await admin
+          .from("whatsapp_accounts")
+          .select("phone_number_id,access_token")
+          .eq("organization_id", s.org.id)
+          .maybeSingle()
+      : { data: null };
 
   const { data: msg, error } = await admin
     .from("messages")
@@ -55,23 +65,27 @@ export async function sendReply(_: FormState, form: FormData): Promise<FormState
       kind: "text",
       body: parsed.data.body,
       status: "queued",
+      channel,
       sender_id: s.userId,
     })
     .select("id")
     .single();
   if (error || !msg) return { error: "Não foi possível registrar a mensagem." };
 
-  const phone = (conv.contact as unknown as { phone: string }).phone;
-  const r = await sendText({
-    phoneNumberId: account.phone_number_id,
-    token: account.access_token,
-    to: phone,
-    body: parsed.data.body,
-  });
-  await admin
-    .from("messages")
-    .update(r.ok ? { status: "sent", wa_message_id: r.waMessageId } : { status: "failed", error: r.error })
-    .eq("id", msg.id);
+  let failure: string | null = null;
+  if (account) {
+    const r = await sendText({
+      phoneNumberId: account.phone_number_id,
+      token: account.access_token,
+      to: (conv.contact as unknown as { phone: string }).phone,
+      body: parsed.data.body,
+    });
+    if (!r.ok) failure = r.error;
+    await admin
+      .from("messages")
+      .update(r.ok ? { status: "sent", wa_message_id: r.waMessageId } : { status: "failed", error: r.error })
+      .eq("id", msg.id);
+  }
   await admin
     .from("conversations")
     .update({
@@ -83,7 +97,7 @@ export async function sendReply(_: FormState, form: FormData): Promise<FormState
     .eq("id", conv.id);
 
   done();
-  return r.ok ? { ok: undefined } : { error: `A Meta recusou o envio: ${r.error}` };
+  return failure ? { error: `A Meta recusou o envio: ${failure}` } : { ok: undefined };
 }
 
 async function updateConversation(orgId: string, id: string, patch: Record<string, unknown>) {
@@ -129,7 +143,57 @@ export async function setConversationStatus(form: FormData) {
   done();
 }
 
-/* ---------- Conexão do WhatsApp (owner/admin) ---------- */
+/* ---------- Conexão pelo WhatsApp Web, com a extensão (owner/admin) ---------- */
+
+/** Gera o código que a pessoa digita na extensão. A conexão atual só cai quando o código é usado. */
+export async function createPairCode(_: FormState, _form: FormData): Promise<FormState> {
+  const s = await requireOrgSession("whatsapp:manage");
+  const code = newPairCode();
+  const { error } = await createAdminClient()
+    .from("whatsapp_web_connections")
+    .upsert({
+      organization_id: s.org.id,
+      pair_code_hash: hashSecret(code),
+      pair_expires_at: new Date(Date.now() + PAIR_MINUTES * 60_000).toISOString(),
+    });
+  if (error) return { error: "Não foi possível gerar o código. Tente de novo." };
+  await audit({
+    organizationId: s.org.id,
+    actorId: s.userId,
+    action: "whatsapp_web.code_created",
+    entity: "whatsapp_web_connection",
+  });
+  return { ok: `Código: ${showPairCode(code)} (vale por ${PAIR_MINUTES} minutos e uma única vez)` };
+}
+
+export async function disconnectWhatsAppWeb() {
+  const s = await requireOrgSession("whatsapp:manage");
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("whatsapp_web_connections")
+    .delete()
+    .eq("organization_id", s.org.id)
+    .select("organization_id");
+  if (data?.length) {
+    // O que ainda não saiu não pode ir embora numa conexão futura.
+    await admin
+      .from("messages")
+      .update({ status: "failed", error: "Não enviada: o WhatsApp Web foi desconectado." })
+      .eq("organization_id", s.org.id)
+      .eq("channel", "web")
+      .eq("status", "queued")
+      .is("claimed_at", null);
+    await audit({
+      organizationId: s.org.id,
+      actorId: s.userId,
+      action: "whatsapp_web.disconnected",
+      entity: "whatsapp_web_connection",
+    });
+  }
+  revalidatePath("/configuracoes");
+}
+
+/* ---------- Conexão pela API oficial da Meta (owner/admin) ---------- */
 
 export async function saveWhatsAppAccount(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("whatsapp:manage");

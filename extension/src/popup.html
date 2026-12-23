@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>MED.IA</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>MED.IA</h1>
+    <section id="pair" hidden>
+      <p>No MED.IA, abra <b>Configurações › WhatsApp Web</b>, gere um código e digite aqui.</p>
+      <form id="form">
+        <label>Código <input id="code" autocomplete="off" spellcheck="false" maxlength="14" placeholder="ABCDE-23456" /></label>
+        <button class="primary" type="submit">Conectar</button>
+      </form>
+    </section>
+    <section id="on" hidden>
+      <p><b id="clinic"></b></p>
+      <p id="state" role="status"></p>
+      <button id="open" type="button">Abrir WhatsApp Web</button>
+      <button id="unpair" class="quiet" type="button">Desconectar este navegador</button>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <script src="popup.js"></script>
+  </body>
+</html>

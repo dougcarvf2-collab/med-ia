@@ -9,13 +9,15 @@ import { requireOrgSession } from "@/core/auth/session";
 import { audit } from "@/core/audit";
 import type { FormState } from "@/core/auth/actions";
 import { readCampaignForm } from "./schema";
-import { hasWhatsApp, processCampaign } from "./runner";
+import { channelReady, processCampaign } from "./runner";
+import { whatsappChannel } from "@/modules/whatsapp/channel";
 
 const uuid = z.string().uuid();
 
 export async function createCampaign(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("campaigns:manage");
-  const parsed = readCampaignForm(form);
+  const channel = (await whatsappChannel(createAdminClient(), s.org.id)).channel === "web" ? "web" : "cloud";
+  const parsed = readCampaignForm(form, channel);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
 
@@ -25,6 +27,7 @@ export async function createCampaign(_: FormState, form: FormData): Promise<Form
     .insert({
       organization_id: s.org.id,
       name: v.name,
+      channel,
       template_name: v.templateName,
       template_lang: v.templateLang,
       body_preview: v.bodyPreview,
@@ -57,10 +60,22 @@ export async function startCampaign(_: FormState, form: FormData): Promise<FormS
   if (!id.success) return { error: "Campanha inválida." };
 
   const admin = createAdminClient();
-  if (!(await hasWhatsApp(admin, s.org.id))) {
-    return { error: "Conecte o WhatsApp da clínica em Configurações antes de disparar." };
-  }
   const supabase = await createClient();
+  const { data: own } = await supabase
+    .from("campaigns")
+    .select("channel")
+    .eq("organization_id", s.org.id)
+    .eq("id", id.data)
+    .maybeSingle();
+  if (!own) return { error: "Campanha não encontrada." };
+  if (!(await channelReady(admin, s.org.id, own.channel))) {
+    return {
+      error:
+        own.channel === "web"
+          ? "Conecte o WhatsApp Web em Configurações antes de disparar."
+          : "Esta campanha usa um modelo da Meta e precisa da API oficial conectada. Para enviar pelo WhatsApp Web, crie uma nova campanha.",
+    };
+  }
   const { data } = await supabase
     .from("campaigns")
     .update({ status: "agendada", scheduled_at: new Date().toISOString() })
@@ -81,6 +96,9 @@ export async function startCampaign(_: FormState, form: FormData): Promise<FormS
   revalidatePath(`/campanhas/${id.data}`);
   revalidatePath("/campanhas");
   if (r.error) return { error: r.error };
+  if (own.channel === "web" && r.remaining > 0) {
+    return { ok: `Envio iniciado para ${r.remaining}. Sai uma mensagem a cada 30 segundos com o WhatsApp Web aberto.` };
+  }
   return { ok: r.remaining > 0 ? `Primeiro lote enviado. Faltam ${r.remaining}.` : "Campanha enviada." };
 }
 

@@ -113,3 +113,13 @@ Pedido do dono do produto ("função para campanhas para disparo de mensagens co
 - **Testes executados:** campaigns.sql, agenda.sql, crm.sql, whatsapp.sql e isolation.sql no PostgreSQL local passaram; mutação (liberar campanhas para atendente) fez campaigns.sql falhar, como deveria. Teste de integração descartável pela API PostgREST com a Graph API simulada: lotes, descadastrado ignorado, falha registrada, parâmetro do nome no modelo, mensagem no histórico, sem reenvio ao repetir, agendador respeita a data. 40 testes unitários (5 novos), typecheck e next build passaram. Telas renderizadas no Chrome com dados fictícios.
 - **Não executados:** envio real pela Meta (sem número conectado); campaigns.sql no Supabase de produção.
 - **Pendente (dono do produto):** criar e aprovar modelos no WhatsApp Manager; CRON_SECRET e um serviço de cron para agendamentos.
+
+## 2026-12-23 — WhatsApp Web pela extensão do Chrome
+Pedido do dono do produto: "implemente a integração com o WhatsApp igual o WaSeller, via WhatsApp Web, ao invés de usar a API".
+- **Criados:** extension/ (extensão e montagem), supabase/migrations/0007_whatsapp_web.sql, supabase/tests/whatsapp_web.sql, src/modules/whatsapp/{web,web.test,web-sync,channel}.ts, src/app/api/whatsapp/web/{conectar,sincronizar}/route.ts, docs/wiki/12-whatsapp-web.md.
+- **Alterados:** ingest.ts (gravação separada da API oficial), atendimento (envio, avisos), campanhas (texto livre e ritmo pelo WhatsApp Web), configurações, package.json (@wppconnect/wa-js e montagem da extensão antes do build).
+- **Correção:** no Atendimento, o clique em "Enviar" caía no link do nome do contato; agora envia.
+- **Preservado:** API oficial, seus modelos e campanhas continuam funcionando como alternativa.
+- **Testes executados:** 50 testes unitários, typecheck e next build; os 6 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com a extensão instalada, o app e o banco locais e um WhatsApp Web **simulado**.
+- **NÃO executados:** WhatsApp Web real com número real; migração 0007 em produção.
+- **Pendente:** aplicar a migração 0007 antes de publicar; teste com número real.

@@ -43,6 +43,11 @@ describe("campanhas", () => {
     expect(readCampaignForm(form({ scheduleDay: "2020-01-01", scheduleTime: "09:00" })).success).toBe(false);
     expect(readCampaignForm(form({ scheduleDay: "2099-01-01" })).success).toBe(false);
   });
+  it("pelo WhatsApp Web o texto é livre, sem modelo da Meta", () => {
+    const r = readCampaignForm(form({ templateName: "" }), "web");
+    expect(r.success && r.data.templateName).toBe(null);
+    expect(readCampaignForm(form({ templateName: "" }), "cloud").success).toBe(false);
+  });
   it("público vindo do banco é saneado", () => {
     expect(audienceOf({ statuses: ["paciente", "hack"], tagIds: ["x"] })).toEqual({
       statuses: ["paciente"],
