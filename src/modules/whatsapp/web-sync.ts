@@ -43,6 +43,7 @@ export async function pairExtension(db: Admin, rawCode: unknown) {
       updated_at: now,
     })
     .eq("pair_code_hash", hashSecret(code))
+    .eq("mode", "extensao")
     .gt("pair_expires_at", now)
     .select("organization_id,organizations(name)")
     .maybeSingle();
@@ -79,10 +80,15 @@ async function resolveState(db: Admin, conn: Connection, input: SyncInput): Prom
 }
 
 /**
- * Uma troca com a extensão: grava resultados de envio, mensagens e avisos de leitura,
+ * Uma troca com a extensão (ou com o conector do servidor): grava resultados de envio, mensagens e avisos de leitura,
  * e devolve o que falta enviar. Repetir a mesma troca não duplica nada.
  */
-export async function syncExtension(db: Admin, conn: Connection, input: SyncInput) {
+export async function syncExtension(
+  db: Admin,
+  conn: Connection,
+  input: SyncInput,
+  opts: { outbox: boolean } = { outbox: true },
+) {
   const org = conn.organization_id;
   const state = await resolveState(db, conn, input);
 
@@ -138,7 +144,7 @@ export async function syncExtension(db: Admin, conn: Connection, input: SyncInpu
       .eq("organization_id", org);
   }
 
-  if (state !== "conectado") return { state, outbox: [], since: null };
+  if (state !== "conectado" || !opts.outbox) return { state, outbox: [], since: null };
 
   await queueNextCampaignMessage(db, org);
   const { data, error } = await db.rpc("claim_web_outbox", { p_org: org, p_limit: 5 });

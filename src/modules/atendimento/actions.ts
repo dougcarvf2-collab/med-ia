@@ -10,7 +10,7 @@ import { createClient } from "@/infrastructure/supabase/server";
 import { normalizePhone } from "@/modules/crm/schema";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { checkConnection, sendText } from "@/modules/whatsapp/client";
-import { PAIR_MINUTES, hashSecret, newPairCode, showPairCode } from "@/modules/whatsapp/web";
+import { PAIR_MINUTES, QR_MINUTES, hashSecret, newPairCode, showPairCode } from "@/modules/whatsapp/web";
 import { windowOpen } from "@/modules/whatsapp/webhook";
 
 const uuid = z.string().uuid();
@@ -143,18 +143,98 @@ export async function setConversationStatus(form: FormData) {
   done();
 }
 
+/* ---------- Conexão pelo WhatsApp Web, no servidor (owner/admin) ---------- */
+
+/** Situações em que a sessão acabou e só uma nova leitura resolve. */
+const ENDED = ["encerrado", "bloqueado", "numero_em_uso"];
+/** Tempo para o conector tirar o aparelho do WhatsApp antes de começar outra conexão. */
+const stopping = (at: string | null | undefined) => !!at && Date.now() - Date.parse(at) < 60_000;
+const STOPPING = "A conexão anterior ainda está sendo encerrada. Tente de novo em um minuto.";
+
+/** Pede o QR code ao conector (connector/). Ele aparece em Configurações em alguns segundos. */
+export async function connectWhatsAppServer(_: FormState, _form: FormData): Promise<FormState> {
+  const s = await requireOrgSession("whatsapp:manage");
+  const admin = createAdminClient();
+  const { data: conn, error: readError } = await admin
+    .from("whatsapp_web_connections")
+    .select("mode,state,paired_at,stop_requested_at")
+    .eq("organization_id", s.org.id)
+    .maybeSingle();
+  if (readError) return { error: "Não foi possível pedir o QR code. Tente de novo." };
+  if (stopping(conn?.stop_requested_at)) return { error: STOPPING };
+
+  const server = conn?.mode === "servidor";
+  const ended = !!conn && ENDED.includes(conn.state);
+  if (server && conn.paired_at && !ended) return { error: "O WhatsApp já está conectado. Desconecte para trocar." };
+
+  const now = Date.now();
+  const qr_until = new Date(now + QR_MINUTES * 60_000).toISOString();
+  // Pedido em andamento só ganha mais tempo; nos outros casos a sessão começa do zero.
+  const fresh = !server || ended || !!conn?.stop_requested_at;
+  if (fresh) {
+    const { error } = await admin.from("whatsapp_session_data").delete().eq("organization_id", s.org.id);
+    if (error) return { error: "Não foi possível pedir o QR code. Tente de novo." };
+  }
+  const { error } = await admin.from("whatsapp_web_connections").upsert({
+    organization_id: s.org.id,
+    mode: "servidor",
+    qr_until,
+    updated_at: new Date(now).toISOString(),
+    ...(fresh
+      ? {
+          // Sem o token antigo, a extensão se desliga sozinha: um só caminho por vez.
+          token_hash: null,
+          pair_code_hash: null,
+          pair_expires_at: null,
+          paired_at: null,
+          phone: null,
+          state: "aguardando",
+          last_seen_at: null,
+          synced_at: null,
+          qr: null,
+          stop_requested_at: null,
+        }
+      : {}),
+  });
+  if (error) return { error: "Não foi possível pedir o QR code. Tente de novo." };
+  await audit({
+    organizationId: s.org.id,
+    actorId: s.userId,
+    action: "whatsapp_server.qr_requested",
+    entity: "whatsapp_web_connection",
+  });
+  revalidatePath("/configuracoes");
+  return { ok: undefined };
+}
+
 /* ---------- Conexão pelo WhatsApp Web, com a extensão (owner/admin) ---------- */
 
 /** Gera o código que a pessoa digita na extensão. A conexão atual só cai quando o código é usado. */
 export async function createPairCode(_: FormState, _form: FormData): Promise<FormState> {
   const s = await requireOrgSession("whatsapp:manage");
+  const admin = createAdminClient();
+  const { data: conn } = await admin
+    .from("whatsapp_web_connections")
+    .select("mode,state,paired_at,stop_requested_at")
+    .eq("organization_id", s.org.id)
+    .maybeSingle();
+  const server = conn?.mode === "servidor";
+  if (server) {
+    if (conn.paired_at && !ENDED.includes(conn.state))
+      return { error: "Desconecte o número conectado pelo QR code antes de usar a extensão." };
+    if (stopping(conn.stop_requested_at)) return { error: STOPPING };
+    await admin.from("whatsapp_session_data").delete().eq("organization_id", s.org.id);
+  }
   const code = newPairCode();
-  const { error } = await createAdminClient()
+  const { error } = await admin
     .from("whatsapp_web_connections")
     .upsert({
       organization_id: s.org.id,
       pair_code_hash: hashSecret(code),
       pair_expires_at: new Date(Date.now() + PAIR_MINUTES * 60_000).toISOString(),
+      ...(server
+        ? { mode: "extensao", state: "aguardando", paired_at: null, qr: null, qr_until: null, stop_requested_at: null }
+        : {}),
     });
   if (error) return { error: "Não foi possível gerar o código. Tente de novo." };
   await audit({
@@ -169,12 +249,27 @@ export async function createPairCode(_: FormState, _form: FormData): Promise<For
 export async function disconnectWhatsAppWeb() {
   const s = await requireOrgSession("whatsapp:manage");
   const admin = createAdminClient();
-  const { data } = await admin
+  // Pelo servidor, quem encerra é o conector: ele tira o aparelho do WhatsApp e apaga a conexão com a sessão.
+  const { data: stopped } = await admin
+    .from("whatsapp_web_connections")
+    .update({
+      stop_requested_at: new Date().toISOString(),
+      paired_at: null,
+      phone: null,
+      state: "desconectado",
+      qr: null,
+      qr_until: null,
+    })
+    .eq("organization_id", s.org.id)
+    .eq("mode", "servidor")
+    .select("organization_id");
+  const { data: removed } = await admin
     .from("whatsapp_web_connections")
     .delete()
     .eq("organization_id", s.org.id)
+    .eq("mode", "extensao")
     .select("organization_id");
-  if (data?.length) {
+  if (stopped?.length || removed?.length) {
     // O que ainda não saiu não pode ir embora numa conexão futura.
     await admin
       .from("messages")

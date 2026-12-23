@@ -1,0 +1,36 @@
+# WhatsApp pelo servidor (23/12/2026)
+
+A clínica lê um QR code em **Configurações › WhatsApp Web** e a conexão fica num processo sempre ligado, sem extensão e sem Chrome aberto. O conector usa o mesmo protocolo do WhatsApp Web pela biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys) (MIT), sem navegador. A extensão (página 12) e a API oficial continuam como alternativas; cada clínica usa um caminho por vez.
+
+## Como funciona
+1. O administrador clica em **Conectar com QR code**. O pedido fica no banco por 5 minutos.
+2. O conector (`connector/`, um Vercel Daemon) assume a clínica, grava o QR code e a tela mostra.
+3. Lido o QR code, o conector mantém a ligação, entrega o que chega ao site e envia o que está na fila.
+
+Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os mesmos da extensão: o conector chama `/api/whatsapp/servidor/sincronizar`, que usa `syncExtension`. Conversas antigas do celular não são importadas.
+
+## Regras
+- **Um processo por número.** A trava (`lease_worker`, `lease_until`, 60 s) é renovada a cada 3 s. Só quem tem a trava lê ou grava a sessão. Numa publicação, o processo antigo termina os envios, entrega o que recebeu e solta a trava; o novo assume em segundos.
+- Queda de conexão: reconecta sozinho, com espera crescente até 1 minuto. As respostas ficam na fila até 12 horas.
+- Site fora do ar: o que chegou fica guardado, criptografado, e é entregue depois.
+- `encerrado` (aparelho removido no celular), `bloqueado` e `numero_em_uso` não são tentados de novo: a tela pede nova leitura.
+- Desconectar remove o aparelho no WhatsApp e apaga a sessão. Se o conector estiver parado na hora, confira "Aparelhos conectados" no celular.
+
+## Segurança
+- A sessão dá acesso ao WhatsApp da clínica. Fica em `whatsapp_session_data` com AES-256-GCM, e os identificadores (que contêm telefones) viram códigos HMAC. Nenhum usuário do sistema lê a tabela, o QR code ou a trava pelo banco; o QR code só aparece para quem tem `whatsapp:manage`.
+- A chave não fica no banco: sai de `WHATSAPP_SESSION_KEY` ou, sem ela, de `SUPABASE_SERVICE_ROLE_KEY`. Trocar a que estiver em uso exige nova leitura do QR code em todas as clínicas.
+- A senha entre conector e site também sai da chave de serviço. Não há segredo novo para cadastrar.
+- Os registros do conector trazem só a clínica e o evento, sem telefone nem texto. O registro interno da biblioteca fica desligado.
+
+## Hospedagem e custo
+- `vercel.json` › `daemons.whatsapp`: 1 processo de 1 GB em `iad1`. **Nunca use mais de uma região ou instância sem necessidade:** a trava evita conexão dupla, mas cada instância é cobrada. Daemons estão em beta e só rodam em produção.
+- No plano gratuito, a cota de 420 GB-hora acaba em cerca de 17 dias de uso contínuo, e o conector para até o mês seguinte. O uso contínuo exige o Pro.
+- É um contêiner comum: pode rodar em Fly.io ou Railway com `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `NEXT_PUBLIC_SITE_URL`.
+
+## Riscos
+- **Não é oficial:** o WhatsApp pode bloquear o número. Não há recurso para burlar detecção.
+- Quando o WhatsApp muda, a conexão pode parar. Acompanhe os avisos de segurança da Baileys e atualize a versão em `connector/package.json`.
+
+## Para quem mantém
+- `cd connector && npm ci && npm test && npm run typecheck` (Node 24). Banco: `supabase/migrations/0008_whatsapp_servidor.sql`, teste em `supabase/tests/whatsapp_servidor.sql`.
+- Acompanhar: Vercel › projeto › **Daemons** › `whatsapp` e os registros `started`, `claimed`, `open`, `closed`, `sync_failed`, `memory`.

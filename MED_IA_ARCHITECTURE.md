@@ -43,5 +43,7 @@ organizations, users, memberships (papel por organização), organization_produc
 Webhook valida assinatura da Meta; grava o evento bruto com `message_id` único (idempotência); processamento assíncrono; envio por fila com retentativa e respeito aos limites da API; tokens só no servidor.
 Alternativa sem a Meta: extensão do Chrome no WhatsApp Web da clínica, que sincroniza com `api/whatsapp/web/` por token próprio (ver `docs/wiki/12-whatsapp-web.md`).
 
+Conexão por QR code, sem Chrome aberto: `connector/` é um processo sempre ligado (Vercel Daemon, `vercel.json`) que mantém o número de cada clínica conectado e troca mensagens por `api/whatsapp/servidor/`. É a única peça fora do monólito, porque as funções da Vercel são desligadas após alguns minutos (ver `docs/wiki/13-whatsapp-servidor.md`).
+
 ## Segurança desde a fundação
 Segredos em variáveis de ambiente; nada sensível no cliente; validação de entrada em toda ação de servidor; auditoria de ações administrativas; LGPD a definir com assessoria (retenção, exclusão, incidentes).

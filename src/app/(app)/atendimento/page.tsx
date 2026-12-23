@@ -141,8 +141,9 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
       )}
       {web && !webOnline(wa.web) && (
         <Alert tone="err" role="status">
-          O WhatsApp Web da clínica está fechado ou desconectado. As respostas ficam na fila e saem quando ele for
-          aberto no computador com a extensão.
+          {wa.web?.mode === "servidor"
+            ? "O WhatsApp da clínica está desconectado. As respostas ficam na fila e saem quando a conexão voltar. Veja a situação em Configurações."
+            : "O WhatsApp Web da clínica está fechado ou desconectado. As respostas ficam na fila e saem quando ele for aberto no computador com a extensão."}
         </Alert>
       )}
       <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[384px_minmax(0,1fr)]">
