@@ -8,6 +8,7 @@ import {
   showPairCode,
   syncInput,
   webBody,
+  workerToken,
   webMessageId,
   webOnline,
 } from "./web";
@@ -75,5 +76,11 @@ describe("situação da conexão", () => {
     expect(webOnline({ state: "conectado", last_seen_at: at(ONLINE_MS + 1) }, now)).toBe(false);
     expect(webOnline({ state: "numero_diferente", last_seen_at: at(0) }, now)).toBe(false);
     expect(webOnline(null, now)).toBe(false);
+  });
+});
+
+describe("conector do servidor", () => {
+  it("calcula a mesma senha que connector/src/crypto.ts", () => {
+    expect(workerToken("chave-de-teste")).toBe("xnHVl93EHK7_LGjLUDLH5F07lMpnvArOj6iImV_uELI");
   });
 });

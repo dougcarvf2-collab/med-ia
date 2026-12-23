@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { test } from "node:test";
+import { BufferJSON, generateSignalPubKey, initAuthCreds, type WASocket } from "@whiskeysockets/baileys";
+import { SessionStore } from "./auth.ts";
+import { LeaseLost, type Api, type Claim, type SaveItem } from "./api.ts";
+import { Vault, workerToken } from "./crypto.ts";
+import { contentOf, statusOf, toSyncMessage } from "./messages.ts";
+import { Supervisor } from "./supervisor.ts";
+import type { SyncItem, SyncReply } from "./types.ts";
+
+const ORG = "aaaaaaaa-0000-0000-0000-000000000001";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(f: () => boolean, ms = 4000) {
+  const end = Date.now() + ms;
+  while (!f() && Date.now() < end) await sleep(10);
+  assert.ok(f(), `não aconteceu: ${f}`);
+}
+
+function fakeApi() {
+  const rows = new Map<string, string>();
+  const calls = { qr: [] as string[], end: [] as (string | null)[], synced: [] as SyncItem[], released: 0 };
+  const api: Api & { rows: typeof rows; calls: typeof calls; claims: Claim[]; reply: (i: SyncItem) => SyncReply | null; lost: boolean } = {
+    rows,
+    calls,
+    claims: [],
+    lost: false,
+    reply: (i) => ({ state: i.input.state, outbox: [] }),
+    claim: async () => api.claims,
+    release: async () => void calls.released++,
+    load: async (org, k, ids) =>
+      ids.flatMap((i) => (rows.has(`${org}|${k}|${i}`) ? [{ id: i, data: rows.get(`${org}|${k}|${i}`)! }] : [])),
+    save: async (org, items: SaveItem[]) => {
+      if (api.lost) throw new LeaseLost();
+      for (const { k, i, d } of items) d === null ? rows.delete(`${org}|${k}|${i}`) : rows.set(`${org}|${k}|${i}`, d);
+    },
+    setQr: async (_o, qr) => void calls.qr.push(qr),
+    end: async (_o, s) => {
+      calls.end.push(s);
+      rows.clear();
+      api.claims = [];
+    },
+    sentBody: async () => null,
+    sync: async (items) => {
+      const out: Record<string, SyncReply> = {};
+      for (const i of items) {
+        const r = api.reply(i);
+        if (!r) throw new Error("fora do ar");
+        calls.synced.push(structuredClone(i));
+        out[i.org] = r;
+      }
+      return out;
+    },
+  };
+  return api;
+}
+
+function fakeWhatsApp() {
+  const socks: (EventEmitter & Record<string, any>)[] = [];
+  const connect = (config: any) => {
+    const ev = new EventEmitter();
+    const s = Object.assign(ev, {
+      ev,
+      config,
+      user: { id: "5581999990000:7@s.whatsapp.net" },
+      sent: [] as any[],
+      ended: false,
+      out: false,
+      signalRepository: { lidMapping: { getPNForLID: async (l: string) => (l === "777@lid" ? "5581977776666@s.whatsapp.net" : null) } },
+      onWhatsApp: async (...n: string[]) => n.filter((x) => x === "558188887777").map((x) => ({ jid: `${x}@s.whatsapp.net`, exists: true })),
+      sendMessage: async (jid: string, content: any, o: any) => {
+        // o aviso de entrega pode chegar antes de o envio terminar
+        ev.emit("messages.update", [{ key: { remoteJid: jid, fromMe: true, id: o.messageId }, update: { status: 3 } }]);
+        s.sent.push({ jid, ...content, id: o.messageId });
+      },
+      logout: async () => void (s.out = true),
+      end: () => void (s.ended = true),
+    });
+    socks.push(s);
+    return s as unknown as WASocket;
+  };
+  return { socks, connect };
+}
+const open = (s: EventEmitter) => s.emit("connection.update", { connection: "open" });
+const close = (s: EventEmitter, statusCode: number) =>
+  s.emit("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode } } } });
+const claim = (o: Partial<Claim> = {}): Claim => ({ organization_id: ORG, stop: false, paired: true, has_work: false, ...o });
+const text = (id: string, body: string, key = {}) => ({
+  key: { id, remoteJid: "558188887777@s.whatsapp.net", fromMe: false, ...key },
+  messageTimestamp: Math.floor(Date.now() / 1000),
+  pushName: "Maria",
+  message: { conversation: body },
+});
+
+async function setup() {
+  const api = fakeApi();
+  const wa = fakeWhatsApp();
+  api.claims = [claim({ paired: false })];
+  const sup = new Supervisor({ api, vault: new Vault("segredo"), connect: wa.connect, socketOptions: { version: [2, 3000, 1] } });
+  await sup.tick();
+  await until(() => wa.socks.length === 1, 20_000);
+  return { api, wa, sup, sock: wa.socks[0] };
+}
+
+test("sessão volta igual do banco, sem nada legível", async () => {
+  const api = fakeApi();
+  const store = new SessionStore(api, new Vault("segredo"), ORG);
+  const creds = initAuthCreds();
+  creds.me = { id: "5581999990000:7@s.whatsapp.net", name: "Clínica" };
+  await store.saveCreds(creds);
+  await store.keys.set({
+    session: { "5581988887777.0": generateSignalPubKey(creds.signedIdentityKey.public) },
+    "lid-mapping": { "5581988887777": "777" },
+    "message-secret": { x: { secret: new Uint8Array(32) } },
+  });
+  const plain = (v: unknown) => JSON.stringify(v, BufferJSON.replacer);
+  assert.equal(plain(await store.creds()), plain(creds));
+  const back = await store.keys.get("session", ["5581988887777.0", "nada"]);
+  assert.deepEqual(Object.keys(back), ["5581988887777.0"]);
+  assert.equal(api.rows.size, 3, "segredos por mensagem não são guardados");
+  const dump = JSON.stringify([...api.rows]);
+  for (const leak of ["55819", "Clínica", "me"]) assert.ok(!dump.includes(`"${leak}`) && !dump.includes("5581988887777"));
+
+  assert.equal(await new SessionStore(api, new Vault("outro"), ORG).creds(), null, "outra chave não alcança a sessão");
+  // registro trocado de lugar não abre
+  const [credsRow] = [...api.rows.values()];
+  for (const k of api.rows.keys()) api.rows.set(k, credsRow);
+  await assert.rejects(async () => store.keys.get("session", ["5581988887777.0"]));
+});
+
+test("senha do conector é estável", () => {
+  // Mesmo valor conferido em src/modules/whatsapp/web.test.ts.
+  assert.equal(workerToken("chave-de-teste"), "xnHVl93EHK7_LGjLUDLH5F07lMpnvArOj6iImV_uELI");
+});
+
+test("mensagens: tipos, telefone por @lid e o que fica de fora", async () => {
+  const lid = async (l: string) => (l === "777@lid" ? "5581977776666:0@s.whatsapp.net" : null);
+  const conv = async (m: any) => toSyncMessage(m, lid);
+  assert.equal((await conv(text("A1", "oi")))?.phone, "558188887777");
+  assert.equal((await conv(text("A2", "oi", { remoteJid: "777@lid" })))?.phone, "5581977776666");
+  assert.equal((await conv(text("A3", "oi", { remoteJid: "888@lid", remoteJidAlt: "5581911112222@s.whatsapp.net" })))?.phone, "5581911112222");
+  assert.equal(await conv(text("A4", "oi", { remoteJid: "888@lid" })), null);
+  assert.equal(await conv(text("A5", "oi", { remoteJid: "120363@g.us" })), null);
+  assert.equal(await conv(text("A6", "oi", { remoteJid: "status@broadcast" })), null);
+  assert.deepEqual(contentOf({ ephemeralMessage: { message: { imageMessage: { caption: "exame" } } } }), { type: "image", text: "exame" });
+  assert.equal(contentOf({ reactionMessage: { text: "👍" } }), null);
+  assert.equal(contentOf({ protocolMessage: {} }), null);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(statusOf), ["failed", null, "sent", "delivered", "read", "read"]);
+});
+
+test("QR code, conexão, recebimento e envio com aviso adiantado", async () => {
+  const { api, sup, sock } = await setup();
+  sock.emit("connection.update", { qr: "qr-1" });
+  await until(() => api.calls.qr[0] === "qr-1");
+  assert.equal(api.calls.synced.length, 0, "antes de conectar nada vai ao site");
+
+  let given = false;
+  api.reply = (i) => {
+    const outbox = given ? [] : [{ id: 9, to: ["5581988887777", "558188887777"], body: "Olá" }];
+    given = true;
+    return { state: i.input.state, outbox };
+  };
+  open(sock);
+  sock.emit("messages.upsert", { type: "notify", messages: [text("IN1", "Quero remarcar")] });
+  await until(() => sock.sent.length === 1);
+  assert.equal(api.calls.synced[0].input.phone, "5581999990000");
+  assert.equal(sock.sent[0].jid, "558188887777@s.whatsapp.net");
+  assert.equal(sock.sent[0].linkPreview, null);
+  await until(() => api.calls.synced.some((s) => s.input.statuses.length));
+  const all = api.calls.synced.map((s) => s.input);
+  assert.deepEqual(all.flatMap((i) => i.messages.map((m) => m.waId)), ["IN1"]);
+  assert.deepEqual(all.flatMap((i) => i.results), [{ id: 9, ok: true, waId: sock.sent[0].id, error: null }]);
+  assert.deepEqual(all.flatMap((i) => i.statuses), [{ waId: sock.sent[0].id, status: "delivered" }]);
+  await sup.shutdown();
+});
+
+test("reconecta sozinho com a mesma sessão; sessão encerrada não insiste", async () => {
+  const { api, wa, sup, sock } = await setup();
+  const creds = sock.config.auth.creds;
+  creds.me = { id: "5581999990000:7@s.whatsapp.net" };
+  sock.emit("creds.update", {});
+  close(sock, 515); // normal depois da leitura do QR code
+  await until(() => wa.socks.length === 2);
+  assert.equal(wa.socks[1].config.auth.creds.me.id, creds.me.id);
+  open(wa.socks[1]);
+  close(wa.socks[1], 401);
+  await until(() => api.calls.end[0] === "encerrado");
+  await sup.tick();
+  await sleep(50);
+  assert.equal(wa.socks.length, 2);
+  await sup.shutdown();
+});
+
+test("conectada mas sem sessão legível: pede nova leitura", async () => {
+  const api = fakeApi();
+  const wa = fakeWhatsApp();
+  api.claims = [claim({ paired: true })];
+  const sup = new Supervisor({ api, vault: new Vault("chave nova"), connect: wa.connect });
+  await sup.tick();
+  await until(() => api.calls.end[0] === "encerrado");
+  assert.equal(wa.socks.length, 0);
+});
+
+test("site fora do ar: guarda no banco e entrega depois, por outro processo", async () => {
+  const { api, wa, sup, sock } = await setup();
+  open(sock);
+  await until(() => api.calls.synced.length === 1);
+  api.reply = () => null;
+  sock.emit("messages.upsert", { type: "notify", messages: [text("IN9", "urgente")] });
+  await until(() => [...api.rows.keys()].some((k) => k.includes("|pending|")));
+  await sup.shutdown();
+  assert.equal(api.calls.released, 1);
+  assert.ok(sock.ended && !sock.out, "desligar não desconecta o aparelho");
+
+  api.reply = (i) => ({ state: i.input.state, outbox: [] });
+  const next = new Supervisor({ api, vault: new Vault("segredo"), connect: wa.connect, socketOptions: { version: [2, 3000, 1] } });
+  await next.tick();
+  await until(() => wa.socks.length === 2);
+  open(wa.socks[1]);
+  await until(() => api.calls.synced.some((s) => s.input.messages.some((m) => m.waId === "IN9")));
+  await until(() => ![...api.rows.keys()].some((k) => k.includes("|pending|")));
+  await next.shutdown();
+});
+
+test("item recusado pelo site não trava os outros", async () => {
+  const { api, sup, sock } = await setup();
+  open(sock);
+  await until(() => api.calls.synced.length === 1);
+  api.reply = (i) => (i.input.messages.some((m) => m.waId === "RUIM") ? { error: "bad_request" } : { state: "conectado", outbox: [] });
+  sock.emit("messages.upsert", { type: "notify", messages: [text("B1", "um"), text("RUIM", "dois"), text("B2", "três")] });
+  const got = () => api.calls.synced.flatMap((s) => s.input.messages.map((m) => m.waId));
+  for (let i = 0; i < 6 && !got().includes("B2"); i++) {
+    await sleep(500);
+    await sup.tick();
+  }
+  await until(() => got().includes("B2"));
+  assert.ok(got().includes("B1"));
+  await sup.shutdown();
+});
+
+test("desconectar encerra o aparelho; perder a trava só fecha", async () => {
+  const a = await setup();
+  open(a.sock);
+  a.api.claims = [claim({ stop: true, paired: false })];
+  await a.sup.tick();
+  await until(() => a.api.calls.end.includes(null));
+  assert.ok(a.sock.out);
+
+  const b = await setup();
+  open(b.sock);
+  b.api.claims = [];
+  await b.sup.tick();
+  assert.ok(b.sock.ended && !b.sock.out);
+  assert.equal(b.api.calls.end.length, 0);
+
+  const c = await setup();
+  c.api.lost = true;
+  c.sock.emit("creds.update", {});
+  await until(() => c.sock.ended);
+  assert.ok(!c.sock.out);
+});

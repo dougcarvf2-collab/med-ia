@@ -9,3 +9,6 @@ next-env.d.ts
 # Extensão do WhatsApp Web (montada por extension/build.mjs)
 extension/dist
 public/extensao
+
+# Conector do WhatsApp
+connector/node_modules

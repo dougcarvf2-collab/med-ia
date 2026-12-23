@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, hkdfSync, randomBytes, randomInt } from "node:crypto";
 import { z } from "zod";
 
 /**
@@ -9,12 +9,18 @@ import { z } from "zod";
 /** A extensão avisa a cada poucos segundos; sem aviso por este tempo, a clínica está desconectada. */
 export const ONLINE_MS = 60_000;
 export const PAIR_MINUTES = 10;
+/** Por quanto tempo a tela oferece QR code antes de pedir um novo clique. */
+export const QR_MINUTES = 5;
 /** Uma mensagem de campanha por vez, com intervalo e teto diário, para não sobrecarregar o número. */
 export const CAMPAIGN_INTERVAL_MS = 30_000;
 export const CAMPAIGN_DAILY_LIMIT = 200;
 
 export const hashSecret = (v: string) => createHash("sha256").update(v, "utf8").digest("hex");
 export const newToken = () => randomBytes(32).toString("base64url");
+
+/** Senha do conector do servidor, tirada da chave de serviço (mesma conta em connector/src/crypto.ts). */
+export const workerToken = (serviceKey: string) =>
+  Buffer.from(hkdfSync("sha256", serviceKey, "", "media:whatsapp-conector:v1", 32)).toString("base64url");
 
 // Sem 0/O, 1/I/L: o código é digitado à mão.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -29,10 +35,13 @@ export const cleanPairCode = (v: unknown) =>
     : "";
 
 export type WebConnection = {
+  mode: "extensao" | "servidor";
   paired_at: string | null;
   phone: string | null;
-  state: "aguardando" | "conectado" | "desconectado" | "numero_diferente" | "numero_em_uso";
+  state: "aguardando" | "conectado" | "desconectado" | "numero_diferente" | "numero_em_uso" | "encerrado" | "bloqueado";
   last_seen_at: string | null;
+  qr: string | null;
+  qr_until: string | null;
 };
 export function webOnline(c: Pick<WebConnection, "state" | "last_seen_at"> | null, now = Date.now()): boolean {
   return !!c?.last_seen_at && c.state === "conectado" && now - Date.parse(c.last_seen_at) < ONLINE_MS;

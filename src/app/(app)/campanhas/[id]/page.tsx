@@ -109,8 +109,8 @@ export default async function CampaignPage({
 
       {c.channel === "web" && c.status === "enviando" && (
         <Alert tone="ok" role="status">
-          Enviando uma mensagem a cada 30 segundos, até 200 por dia. Deixe o WhatsApp Web aberto no computador com a
-          extensão; se ele fechar, o envio para e continua de onde parou.
+          Enviando uma mensagem a cada 30 segundos, até 200 por dia. Se o WhatsApp da clínica desconectar, o envio
+          para e continua de onde parou.
         </Alert>
       )}
 

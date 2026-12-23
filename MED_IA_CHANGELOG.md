@@ -136,6 +136,15 @@ Pedido do dono do produto: "aplique um tema usando algum framework como material
 - **NÃO executados:** Supabase real, Safari e Firefox.
 - **Pendente:** aprovação visual do dono do produto; o popup da extensão do Chrome continua com o visual anterior.
 
+## 2026-12-23 — WhatsApp pelo servidor (QR code no MED.IA, sem Chrome aberto)
+Pedido do dono do produto: "Aplique o plano usando a opção um" (conector próprio num processo sempre ligado da Vercel).
+- **Criados:** connector/ (processo, testes e Dockerfile), vercel.json, supabase/migrations/0008_whatsapp_servidor.sql, supabase/tests/whatsapp_servidor.sql, src/modules/whatsapp/server.ts, src/app/api/whatsapp/servidor/sincronizar/route.ts, src/modules/atendimento/ui/whatsapp-web-card.tsx, docs/wiki/13-whatsapp-servidor.md.
+- **Alterados:** Configurações (QR code como caminho principal; extensão recolhida como alternativa), ações de conectar e desconectar, avisos em Atendimento e Campanhas, web.ts, web-sync.ts, channel.ts, package.json (uqr, para desenhar o QR code), tsconfig.json, .env.example, .gitignore.
+- **Preservado:** extensão do Chrome, API oficial, fila, ritmo das campanhas, descadastro e histórico.
+- **Testes executados:** 51 testes unitários do site e 9 do conector, typecheck dos dois e next build; os 7 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com site, banco e conector locais: QR code **real** do WhatsApp exibido na tela (sem leitura); com WhatsApp **simulado**, conectar, receber, responder, falha, troca de processo sem perder a fila, campanha, sessão encerrada, nova leitura e desconectar; imagem do contêiner montada, ligada e desligada.
+- **NÃO executados:** número real conectado; estabilidade por dias; memória por número conectado.
+- **Pendente:** teste com número reserva por 7 dias; plano Pro da Vercel para uso contínuo.
+
 ## 2026-12-23 — Página inicial nova e logo
 Pedido do dono do produto: refazer só a página antes do login, com imagens, animações, logo e provas sociais. Nome confirmado: MED.IA.
 - **Análise da página anterior:** nenhuma imagem do sistema, tudo em blocos iguais, sem movimento, sem marca própria; Agenda aparecia como "Em breve", embora já exista.

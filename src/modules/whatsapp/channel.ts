@@ -5,14 +5,14 @@ import type { WebConnection } from "./web";
 type Admin = ReturnType<typeof createAdminClient>;
 
 /**
- * Por onde a clínica fala: WhatsApp Web (extensão), se conectado; senão a API oficial; senão nada.
+ * Por onde a clínica fala: WhatsApp Web (servidor ou extensão), se conectado; senão a API oficial; senão nada.
  * Chame só depois de conferir que o usuário é da clínica.
  */
 export async function whatsappChannel(db: Admin, orgId: string) {
   const [{ data: web }, { data: cloud }] = await Promise.all([
     db
       .from("whatsapp_web_connections")
-      .select("paired_at,phone,state,last_seen_at")
+      .select("mode,paired_at,phone,state,last_seen_at,qr,qr_until")
       .eq("organization_id", orgId)
       .maybeSingle(),
     db.from("whatsapp_accounts").select("id").eq("organization_id", orgId).eq("status", "active").maybeSingle(),

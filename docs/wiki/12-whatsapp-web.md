@@ -1,5 +1,7 @@
 # WhatsApp Web pela extensão do Chrome (23/12/2026)
 
+> O caminho principal passou a ser o QR code no próprio MED.IA, sem Chrome aberto: veja `13-whatsapp-servidor.md`. A extensão continua como alternativa.
+
 A clínica usa o próprio número pelo WhatsApp Web, sem conta na Meta, como faz o WaSeller. Uma extensão do Chrome roda na aba do WhatsApp Web e troca mensagens com o servidor do MED.IA. A API oficial continua no sistema como alternativa; com as duas ligadas, os envios saem pelo WhatsApp Web.
 
 ## Como conectar (responsável ou administrador)
