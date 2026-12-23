@@ -41,6 +41,7 @@ organizations, users, memberships (papel por organização), organization_produc
 
 ## WhatsApp
 Webhook valida assinatura da Meta; grava o evento bruto com `message_id` único (idempotência); processamento assíncrono; envio por fila com retentativa e respeito aos limites da API; tokens só no servidor.
+Alternativa sem a Meta: extensão do Chrome no WhatsApp Web da clínica, que sincroniza com `api/whatsapp/web/` por token próprio (ver `docs/wiki/12-whatsapp-web.md`).
 
 ## Segurança desde a fundação
 Segredos em variáveis de ambiente; nada sensível no cliente; validação de entrada em toda ação de servidor; auditoria de ações administrativas; LGPD a definir com assessoria (retenção, exclusão, incidentes).

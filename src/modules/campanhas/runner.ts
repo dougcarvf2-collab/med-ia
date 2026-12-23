@@ -1,6 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { sendTemplate } from "@/modules/whatsapp/client";
+import { CAMPAIGN_DAILY_LIMIT, CAMPAIGN_INTERVAL_MS } from "@/modules/whatsapp/web";
 import { BATCH_SIZE, audienceOf, firstName, renderBody, type Audience } from "./schema";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -53,12 +55,17 @@ async function account(db: Admin, orgId: string) {
   return data && data.status === "active" ? data : null;
 }
 
-export async function hasWhatsApp(db: Admin, orgId: string) {
-  return (await account(db, orgId)) !== null;
+/** A clínica consegue disparar esta campanha agora? Cada campanha sai só pelo canal em que foi criada. */
+export async function channelReady(db: Admin, orgId: string, channel: "cloud" | "web") {
+  if (channel === "cloud") return (await account(db, orgId)) !== null;
+  return (await whatsappChannel(db, orgId)).channel === "web";
 }
 
-/** Registra a mensagem enviada no histórico do contato (conversa aberta ou uma nova, já concluída). */
-async function logMessage(db: Admin, orgId: string, contactId: string, body: string, waId: string) {
+/**
+ * Registra a mensagem no histórico do contato (conversa aberta ou uma nova, já concluída).
+ * Pela API oficial ela já saiu (waId); pelo WhatsApp Web ela entra na fila da extensão.
+ */
+async function logMessage(db: Admin, orgId: string, contactId: string, body: string, waId: string | null) {
   let { data: conv } = await db
     .from("conversations")
     .select("id")
@@ -86,12 +93,130 @@ async function logMessage(db: Admin, orgId: string, contactId: string, body: str
       conversation_id: conv.id,
       direction: "out",
       body,
-      wa_message_id: waId,
-      status: "sent",
+      ...(waId ? { wa_message_id: waId, status: "sent" } : { status: "queued", channel: "web" }),
     })
     .select("id")
     .single();
   return data?.id ?? null;
+}
+
+/** Agendada → enviando, com a foto do público. Trava simples: só quem muda o status segue. */
+async function begin(db: Admin, c: { id: string; organization_id: string; audience: unknown }) {
+  const { data: got } = await db
+    .from("campaigns")
+    .update({ status: "enviando", started_at: new Date().toISOString() })
+    .eq("id", c.id)
+    .eq("status", "agendada")
+    .select("id");
+  if (!got?.length) return false;
+  const total = await snapshot(db, c);
+  await db.from("campaigns").update({ total }).eq("id", c.id);
+  return true;
+}
+
+/** Contadores a partir dos destinatários (fonte única da verdade). Conclui quando ninguém falta. */
+async function refreshCounters(db: Admin, campaignId: string) {
+  const count = async (status: string) =>
+    (
+      await db
+        .from("campaign_recipients")
+        .select("id", { count: "exact", head: true })
+        .eq("campaign_id", campaignId)
+        .eq("status", status)
+    ).count ?? 0;
+  const [sent, failed, skipped, remaining] = await Promise.all([
+    count("enviada"),
+    count("falhou"),
+    count("ignorada"),
+    count("pendente"),
+  ]);
+  await db
+    .from("campaigns")
+    .update({
+      sent,
+      failed,
+      skipped,
+      ...(remaining === 0 ? { status: "concluida", finished_at: new Date().toISOString() } : {}),
+    })
+    .eq("id", campaignId)
+    .eq("status", "enviando");
+  return remaining;
+}
+
+/** Depois de resultados de envio da extensão: atualiza os números das campanhas em andamento. */
+export async function refreshWebCampaigns(db: Admin, orgId: string) {
+  const { data } = await db
+    .from("campaigns")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("channel", "web")
+    .eq("status", "enviando");
+  for (const c of data ?? []) await refreshCounters(db, c.id);
+}
+
+/**
+ * WhatsApp Web: coloca na fila a próxima mensagem de campanha da clínica, uma por vez, respeitando
+ * o intervalo e o teto diário. Chamada a cada troca com a extensão; não depende de cron.
+ */
+export async function queueNextCampaignMessage(db: Admin, orgId: string) {
+  const now = Date.now();
+  const iso = new Date(now).toISOString();
+  const { data: list, error: listError } = await db
+    .from("campaigns")
+    .select("id,organization_id,status,body_preview,uses_name,audience,scheduled_at")
+    .eq("organization_id", orgId)
+    .eq("channel", "web")
+    .or(`status.eq.enviando,and(status.eq.agendada,scheduled_at.lte.${iso})`)
+    .order("scheduled_at")
+    .limit(1);
+  if (listError) throw new Error("campaign_list_failed");
+  const c = list?.[0];
+  if (!c) return;
+
+  // Reserva a vez: duas trocas ao mesmo tempo não disparam duas mensagens.
+  const { data: turn, error: turnError } = await db
+    .from("whatsapp_web_connections")
+    .update({ last_campaign_at: iso })
+    .eq("organization_id", orgId)
+    .lte("last_campaign_at", new Date(now - CAMPAIGN_INTERVAL_MS).toISOString())
+    .select("organization_id");
+  if (turnError) throw new Error("campaign_turn_failed");
+  if (!turn?.length) return;
+
+  if (c.status === "agendada" && !(await begin(db, c))) return;
+  if ((await refreshCounters(db, c.id)) === 0) return;
+
+  const { count: today } = await db
+    .from("campaign_recipients")
+    .select("id,messages!inner(channel)", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("messages.channel", "web")
+    .gte("processed_at", new Date(now - 86_400_000).toISOString());
+  if ((today ?? 0) >= CAMPAIGN_DAILY_LIMIT) return;
+
+  const { data: next } = await db
+    .from("campaign_recipients")
+    .select("id,contact_id,contacts(name,opt_out)")
+    .eq("campaign_id", c.id)
+    .eq("status", "pendente")
+    .is("message_id", null)
+    .order("id")
+    .limit(20);
+  for (const r of next ?? []) {
+    const ct = r.contacts as unknown as { name: string; opt_out: boolean } | null;
+    if (!ct || ct.opt_out) {
+      await db
+        .from("campaign_recipients")
+        .update({ status: "ignorada", error: "Pediu para não receber", processed_at: iso })
+        .eq("id", r.id);
+      continue;
+    }
+    const messageId = await logMessage(db, orgId, r.contact_id, renderBody(c.body_preview, ct.name, c.uses_name), null);
+    // Sem vínculo a mensagem não pode sair: a próxima vez mandaria outra para a mesma pessoa.
+    const { error } = await db.from("campaign_recipients").update({ message_id: messageId }).eq("id", r.id);
+    if (error && messageId) await db.from("messages").delete().eq("id", messageId);
+    return;
+  }
 }
 
 /**
@@ -105,26 +230,24 @@ export async function processCampaign(
 ): Promise<{ remaining: number; error?: string }> {
   const { data: c } = await db
     .from("campaigns")
-    .select("id,organization_id,status,template_name,template_lang,body_preview,uses_name,audience")
+    .select("id,organization_id,status,channel,template_name,template_lang,body_preview,uses_name,audience")
     .eq("id", campaignId)
     .maybeSingle();
   if (!c || c.status === "cancelada" || c.status === "concluida" || c.status === "rascunho") return { remaining: 0 };
 
+  if (c.channel === "web") {
+    // Quem envia é a extensão, uma por vez; aqui a campanha só começa.
+    if (!(await channelReady(db, c.organization_id, "web"))) {
+      return { remaining: -1, error: "WhatsApp Web não conectado. Conecte em Configurações." };
+    }
+    if (c.status === "agendada") await begin(db, c);
+    return { remaining: await refreshCounters(db, c.id) };
+  }
+
   const acc = await account(db, c.organization_id);
   if (!acc) return { remaining: -1, error: "WhatsApp não conectado. Conecte em Configurações." };
 
-  if (c.status === "agendada") {
-    // Trava simples contra dois processos começando juntos: só quem muda o status segue.
-    const { data: got } = await db
-      .from("campaigns")
-      .update({ status: "enviando", started_at: new Date().toISOString() })
-      .eq("id", c.id)
-      .eq("status", "agendada")
-      .select("id");
-    if (!got?.length) return { remaining: -1 };
-    const total = await snapshot(db, c);
-    await db.from("campaigns").update({ total }).eq("id", c.id);
-  }
+  if (c.status === "agendada" && !(await begin(db, c))) return { remaining: -1 };
 
   const { data: batch } = await db
     .from("campaign_recipients")
@@ -172,32 +295,7 @@ export async function processCampaign(
     }
   }
 
-  // Contadores a partir dos destinatários (fonte única da verdade).
-  const count = async (status: string) =>
-    (
-      await db
-        .from("campaign_recipients")
-        .select("id", { count: "exact", head: true })
-        .eq("campaign_id", c.id)
-        .eq("status", status)
-    ).count ?? 0;
-  const [sent, failed, skipped, remaining] = await Promise.all([
-    count("enviada"),
-    count("falhou"),
-    count("ignorada"),
-    count("pendente"),
-  ]);
-  await db
-    .from("campaigns")
-    .update({
-      sent,
-      failed,
-      skipped,
-      ...(remaining === 0 ? { status: "concluida", finished_at: new Date().toISOString() } : {}),
-    })
-    .eq("id", c.id)
-    .eq("status", "enviando");
-  return { remaining };
+  return { remaining: await refreshCounters(db, c.id) };
 }
 
 /** Para o agendador: começa as campanhas vencidas e continua as que estão enviando. */
@@ -205,6 +303,7 @@ export async function runDue(db: Admin, budget = 200) {
   const { data } = await db
     .from("campaigns")
     .select("id,status,scheduled_at")
+    .eq("channel", "cloud") // as do WhatsApp Web andam pela extensão
     .in("status", ["agendada", "enviando"])
     .order("scheduled_at", { ascending: true, nullsFirst: true })
     .limit(20);

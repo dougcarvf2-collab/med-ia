@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #151d20);
+  --ink: light-dark(#12222a, #e6edf0);
+  --bds: light-dark(#8a9aa2, #5f7079);
+  --br: light-dark(#0b7471, #3fb8b3);
+  --onb: light-dark(#ffffff, #0b1517);
+  --ok: light-dark(#1b7043, #5cc98e);
+  --wa: light-dark(#8f5100, #f1aa4a);
+  --er: light-dark(#b3302a, #f2837a);
+  --ers: light-dark(#fbe5e3, #3a1a18);
+}
+[hidden] { display: none !important; }
+body { width: 300px; margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; }
+h1 { margin: 0 0 12px; font-size: 16px; color: var(--br); }
+p { margin: 0 0 12px; }
+form, section { display: flex; flex-direction: column; gap: 8px; }
+section p { margin: 0; }
+label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+input { height: 40px; padding: 0 12px; border: 1px solid var(--bds); border-radius: 8px; background: transparent; color: inherit; font: 500 16px ui-monospace, monospace; text-transform: uppercase; }
+button { height: 40px; border: 1px solid var(--bds); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
+button.primary { background: var(--br); border-color: var(--br); color: var(--onb); }
+button.quiet { border-color: transparent; }
+button:disabled { opacity: 0.6; }
+.ok { color: var(--ok); }
+.warn { color: var(--wa); }
+#error { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--ers); color: var(--er); }

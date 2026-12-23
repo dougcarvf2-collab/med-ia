@@ -5,6 +5,8 @@ import { listTags } from "@/modules/crm/queries";
 import { CONTACT_STATUS, STATUS_LABEL } from "@/modules/crm/schema";
 import { createCampaign } from "@/modules/campanhas/actions";
 import { today } from "@/modules/agenda/schema";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { Form } from "@/shared/ui/form";
 import { Icon } from "@/shared/ui/icons";
 
@@ -12,7 +14,8 @@ export const metadata: Metadata = { title: "Nova campanha" };
 
 export default async function NewCampaignPage() {
   const s = await requireOrgSession("campaigns:manage");
-  const tags = await listTags(s.org.id);
+  const [tags, wa] = await Promise.all([listTags(s.org.id), whatsappChannel(createAdminClient(), s.org.id)]);
+  const web = wa.channel === "web";
 
   return (
     <>
@@ -34,23 +37,25 @@ export default async function NewCampaignPage() {
             </label>
 
             <fieldset className="fs">
-              <legend>Mensagem (modelo da Meta)</legend>
-              <div className="grid2">
-                <label className="field">
-                  Nome do modelo
-                  <input name="templateName" placeholder="lembrete_retorno" className="mono" autoComplete="off" />
-                </label>
-                <label className="field">
-                  Idioma
-                  <select name="templateLang" defaultValue="pt_BR">
-                    <option value="pt_BR">Português (Brasil)</option>
-                    <option value="en_US">Inglês (EUA)</option>
-                    <option value="es">Espanhol</option>
-                  </select>
-                </label>
-              </div>
+              <legend>{web ? "Mensagem" : "Mensagem (modelo da Meta)"}</legend>
+              {!web && (
+                <div className="grid2">
+                  <label className="field">
+                    Nome do modelo
+                    <input name="templateName" placeholder="lembrete_retorno" className="mono" autoComplete="off" />
+                  </label>
+                  <label className="field">
+                    Idioma
+                    <select name="templateLang" defaultValue="pt_BR">
+                      <option value="pt_BR">Português (Brasil)</option>
+                      <option value="en_US">Inglês (EUA)</option>
+                      <option value="es">Espanhol</option>
+                    </select>
+                  </label>
+                </div>
+              )}
               <label className="field">
-                Texto do modelo (igual ao aprovado na Meta)
+                {web ? "Texto da mensagem" : "Texto do modelo (igual ao aprovado na Meta)"}
                 <textarea
                   name="bodyPreview"
                   rows={4}
@@ -112,8 +117,10 @@ export default async function NewCampaignPage() {
             <h2>Antes de disparar</h2>
             <ul className="lp-list small">
               <li>
-                <Icon name="check" size={16} /> Crie e aprove o modelo no WhatsApp Manager da Meta. Fora da janela de
-                24h, o WhatsApp só aceita modelos aprovados.
+                <Icon name="check" size={16} />{" "}
+                {web
+                  ? "Pelo WhatsApp Web sai uma mensagem a cada 30 segundos, até 200 por dia, com o navegador aberto. O WhatsApp proíbe envio em massa por esse caminho e pode bloquear o número: use listas pequenas."
+                  : "Crie e aprove o modelo no WhatsApp Manager da Meta. Fora da janela de 24h, o WhatsApp só aceita modelos aprovados."}
               </li>
               <li>
                 <Icon name="check" size={16} /> Envie só para quem autorizou receber mensagens da clínica (LGPD e regras

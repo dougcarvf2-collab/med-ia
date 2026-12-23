@@ -2,7 +2,8 @@ import { z } from "zod";
 import { CONTACT_STATUS } from "../crm/schema";
 
 /**
- * Campanhas: disparo de um modelo de mensagem aprovado pela Meta para um grupo de contatos.
+ * Campanhas: disparo de uma mensagem para um grupo de contatos. Pela API oficial, só modelo aprovado
+ * pela Meta; pelo WhatsApp Web, texto livre.
  * Só assuntos administrativos (lembretes, avisos, retorno, horários). Nunca orientação clínica.
  */
 export const CAMPAIGN_STATUS = ["rascunho", "agendada", "enviando", "concluida", "cancelada"] as const;
@@ -66,7 +67,8 @@ export const campaignInput = z
       .trim()
       .toLowerCase()
       .regex(/^[a-z0-9_]+$/, "Nome do modelo: só letras minúsculas, números e _ (igual ao cadastrado na Meta).")
-      .max(512),
+      .max(512)
+      .nullable(),
     templateLang: z
       .string()
       .regex(/^[a-z]{2}(_[A-Z]{2})?$/, "Idioma inválido.")
@@ -100,11 +102,11 @@ export const campaignInput = z
   .refine((v) => !v.scheduledAt || !Number.isNaN(Date.parse(v.scheduledAt)), "Data ou hora inválida.")
   .refine((v) => !v.scheduledAt || Date.parse(v.scheduledAt) > Date.now() - 60_000, "A data do agendamento já passou.");
 
-export function readCampaignForm(form: FormData) {
+export function readCampaignForm(form: FormData, channel: "cloud" | "web" = "cloud") {
   const str = (k: string) => String(form.get(k) ?? "");
   return campaignInput.safeParse({
     name: str("name"),
-    templateName: str("templateName"),
+    templateName: channel === "web" ? null : str("templateName"),
     templateLang: str("templateLang") || "pt_BR",
     bodyPreview: str("bodyPreview"),
     usesName: form.get("usesName") === "on",

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "MED.IA para WhatsApp Web",
+  "short_name": "MED.IA",
+  "description": "Liga o WhatsApp Web da clínica ao atendimento do MED.IA.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "icons": { "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "MED.IA" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["__SITE__/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["wa-config.js", "wa-js.js", "page.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -67,7 +67,7 @@ export default async function CampaignPage({
           <div className="row" style={{ gap: 8 }}>
             <span className={`badge ${CAMPAIGN_STATUS_TONE[c.status]}`}>{CAMPAIGN_STATUS_LABEL[c.status]}</span>
             <span className="mono small mut">
-              {c.template_name} · {c.template_lang}
+              {c.channel === "web" ? "WhatsApp Web" : `${c.template_name} · ${c.template_lang}`}
             </span>
             {c.status === "agendada" && c.scheduled_at && (
               <span className="small mut">Envio em {fmt(c.scheduled_at)}</span>
@@ -83,7 +83,7 @@ export default async function CampaignPage({
               <input type="hidden" name="id" value={c.id} />
             </Form>
           )}
-          {c.status === "enviando" && (
+          {c.status === "enviando" && c.channel === "cloud" && (
             <Form action={sendNextBatch} submit="Enviar próximo lote" className="stack inline-form">
               <input type="hidden" name="id" value={c.id} />
             </Form>
@@ -106,6 +106,13 @@ export default async function CampaignPage({
           )}
         </div>
       </section>
+
+      {c.channel === "web" && c.status === "enviando" && (
+        <p className="msg ok" role="status">
+          Enviando uma mensagem a cada 30 segundos, até 200 por dia. Deixe o WhatsApp Web aberto no computador com a
+          extensão; se ele fechar, o envio para e continua de onde parou.
+        </p>
+      )}
 
       <div className="kpis">
         {editable ? (

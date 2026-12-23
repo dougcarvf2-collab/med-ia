@@ -7,7 +7,8 @@ import { audienceOf, type CampaignStatus } from "./schema";
 export type CampaignRow = {
   id: string;
   name: string;
-  template_name: string;
+  channel: "cloud" | "web";
+  template_name: string | null;
   status: CampaignStatus;
   scheduled_at: string | null;
   started_at: string | null;
@@ -19,7 +20,8 @@ export type CampaignRow = {
   created_at: string;
 };
 
-const COLS = "id,name,template_name,status,scheduled_at,started_at,finished_at,total,sent,failed,skipped,created_at";
+const COLS =
+  "id,name,channel,template_name,status,scheduled_at,started_at,finished_at,total,sent,failed,skipped,created_at";
 
 export async function listCampaigns(orgId: string): Promise<CampaignRow[]> {
   const supabase = await createClient();

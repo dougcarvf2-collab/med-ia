@@ -5,10 +5,7 @@ import { isOptOutReply } from "@/modules/campanhas/schema";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-/**
- * Grava uma mensagem recebida: acha a clínica pelo número, acha ou cria o contato,
- * acha ou abre a conversa e registra a mensagem. Repetições da Meta são ignoradas.
- */
+/** Mensagem vinda da API oficial: acha a clínica pelo número e registra. */
 export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" | "duplicate" | "unknown_number"> {
   const { data: account } = await db
     .from("whatsapp_accounts")
@@ -16,8 +13,19 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
     .eq("phone_number_id", m.phoneNumberId)
     .maybeSingle();
   if (!account || account.status !== "active") return "unknown_number";
-  const org = account.organization_id as string;
+  return recordInbound(db, account.organization_id as string, m);
+}
 
+/**
+ * Grava uma mensagem recebida na clínica: acha ou cria o contato, acha ou abre a conversa
+ * e registra a mensagem. Repetições são ignoradas.
+ */
+export async function recordInbound(
+  db: Admin,
+  org: string,
+  m: Omit<InboundMessage, "phoneNumberId">,
+  channel: "cloud" | "web" = "cloud",
+): Promise<"ok" | "duplicate"> {
   const { data: dup } = await db.from("messages").select("id").eq("wa_message_id", m.waMessageId).maybeSingle();
   if (dup) return "duplicate";
 
@@ -85,6 +93,7 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
     body: m.body,
     wa_message_id: m.waMessageId,
     status: "received",
+    channel,
     created_at: m.at.toISOString(),
   });
   if (ins.error) {
@@ -110,6 +119,69 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
   // Contato novo ou inativo que escreve passa a "Em atendimento".
   if (contact.status === "novo" || contact.status === "inativo") {
     await db.from("contacts").update({ status: "em_atendimento" }).eq("id", contact.id);
+  }
+  return "ok";
+}
+
+/**
+ * Mensagem que a equipe mandou pelo próprio celular ou WhatsApp Web, fora do MED.IA.
+ * Entra no histórico só se o destinatário já é contato: conversa particular não vira cadastro.
+ */
+export async function recordOutbound(
+  db: Admin,
+  org: string,
+  m: { waMessageId: string; to: string; at: Date; kind: "text" | "unsupported"; body: string; status: string },
+): Promise<"ok" | "duplicate" | "not_contact"> {
+  const { data: contact } = await db
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", org)
+    .in("phone", phoneVariants(m.to))
+    .limit(1)
+    .maybeSingle();
+  if (!contact) return "not_contact";
+
+  const at = m.at.toISOString();
+  // Conversa aberta; senão, a mais recente.
+  let { data: conv } = await db
+    .from("conversations")
+    .select("id,last_message_at")
+    .eq("contact_id", contact.id)
+    .order("status")
+    .order("last_message_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!conv) {
+    const created = await db
+      .from("conversations")
+      .insert({ organization_id: org, contact_id: contact.id, status: "closed", last_message_at: at })
+      .select("id,last_message_at")
+      .single();
+    conv = created.data;
+  }
+  if (!conv) throw new Error("conversation_upsert_failed");
+
+  const ins = await db.from("messages").insert({
+    organization_id: org,
+    conversation_id: conv.id,
+    direction: "out",
+    kind: m.kind,
+    body: m.body,
+    wa_message_id: m.waMessageId,
+    status: m.status,
+    channel: "web",
+    created_at: at,
+  });
+  if (ins.error) {
+    if (ins.error.code === "23505") return "duplicate";
+    throw new Error("message_insert_failed");
+  }
+  // Responder pelo celular também tira a conversa das não lidas.
+  if (Date.parse(at) >= Date.parse(conv.last_message_at)) {
+    await db
+      .from("conversations")
+      .update({ last_message_at: at, last_preview: m.body.slice(0, 140), unread_count: 0 })
+      .eq("id", conv.id);
   }
   return "ok";
 }

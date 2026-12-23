@@ -10,7 +10,6 @@ import {
   inboxCounts,
   listConversations,
   teamMembers,
-  whatsappAccount,
   type MessageRow,
   type Tab,
 } from "@/modules/atendimento/queries";
@@ -18,6 +17,9 @@ import { AutoRefresh } from "@/modules/atendimento/ui/auto-refresh";
 import { Composer } from "@/modules/atendimento/ui/composer";
 import { MessageList } from "@/modules/atendimento/ui/scroll-bottom";
 import { formatPhone } from "@/modules/crm/schema";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { whatsappChannel } from "@/modules/whatsapp/channel";
+import { webOnline } from "@/modules/whatsapp/web";
 import { WINDOW_MS, windowOpen } from "@/modules/whatsapp/webhook";
 import { can } from "@/core/permissions";
 import { Icon } from "@/shared/ui/icons";
@@ -77,10 +79,10 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const q = (one("q") ?? "").slice(0, 80);
   const cid = /^[0-9a-f-]{36}$/i.test(one("c") ?? "") ? one("c")! : null;
 
-  const [list, counts, account, members, open] = await Promise.all([
+  const [list, counts, wa, members, open] = await Promise.all([
     listConversations(s.org.id, s.userId, tab, q),
     inboxCounts(s.org.id, s.userId),
-    whatsappAccount(s.org.id),
+    whatsappChannel(createAdminClient(), s.org.id),
     teamMembers(s.org.id),
     cid ? getConversation(s.org.id, cid) : Promise.resolve(null),
   ]);
@@ -101,13 +103,15 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   };
 
   const c = open?.conversation;
-  const win = c ? windowOpen(c.last_inbound_at) : false;
+  const web = wa.channel === "web";
+  // A janela de 24h é regra da API oficial; pelo WhatsApp Web a resposta é sempre livre.
+  const win = c ? web || windowOpen(c.last_inbound_at) : false;
   const left = c?.last_inbound_at ? Math.max(0, new Date(c.last_inbound_at).getTime() + WINDOW_MS - Date.now()) : 0;
 
   return (
     <>
       <AutoRefresh />
-      {!account && (
+      {!wa.channel && (
         <p className="msg err" role="status">
           O WhatsApp da clínica ainda não está conectado.{" "}
           {can(s.role, "whatsapp:manage") ? (
@@ -115,6 +119,12 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
           ) : (
             "Peça a um administrador para conectar em Configurações."
           )}
+        </p>
+      )}
+      {web && !webOnline(wa.web) && (
+        <p className="msg err" role="status">
+          O WhatsApp Web da clínica está fechado ou desconectado. As respostas ficam na fila e saem quando ele for
+          aberto no computador com a extensão.
         </p>
       )}
       <div className={`inbox card flush ${c ? "chatmode" : ""}`}>
@@ -198,13 +208,19 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                 </Link>
                 <span className="av">{initials(c.contact.name)}</span>
                 <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
-                  <Link href={`/contatos/${c.contact.id}`} className="rowlink ell" style={{ position: "static" }}>
+                  <Link
+                    href={`/contatos/${c.contact.id}`}
+                    className="ell"
+                    style={{ color: "inherit", textDecoration: "none", fontWeight: 600 }}
+                  >
                     {c.contact.name}
                   </Link>
                   <span className="mut small">
                     {formatPhone(c.contact.phone)} ·{" "}
                     {c.status === "closed" ? (
                       "Concluída"
+                    ) : web ? (
+                      "WhatsApp Web"
                     ) : win ? (
                       <span style={{ color: "var(--ok)" }}>
                         Janela aberta · {Math.ceil(left / 3_600_000)}h restantes
@@ -261,11 +277,11 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
               </MessageList>
               <Composer
                 id={c.id}
-                disabled={c.status !== "open" || !win || !account}
+                disabled={c.status !== "open" || !win || !wa.channel}
                 reason={
                   c.status !== "open"
                     ? "Conversa concluída. Reabra para responder."
-                    : !account
+                    : !wa.channel
                       ? "Conecte o WhatsApp da clínica para responder."
                       : "Passaram 24h da última mensagem do paciente. Pela regra da Meta, só mensagens de modelo aprovadas podem ser enviadas agora (chegam na Etapa 08)."
                 }
