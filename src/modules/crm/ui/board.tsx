@@ -5,10 +5,22 @@ import { useOptimistic, useState, useTransition } from "react";
 import { setContactStatus } from "../actions";
 import { CONTACT_STATUS, SOURCE_LABEL, STATUS_LABEL, formatPhone, type ContactStatus } from "../schema";
 import type { BoardCard } from "../queries";
+import { ArrowRightLeft } from "lucide-react";
+import { Avatar } from "@/shared/ui/avatar";
+import { TONE_FILL, TagBadge } from "@/shared/ui/badge";
+import { cn } from "@/shared/ui/cn";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
+import { STATUS_TONE } from "./contact-fields";
 
 /**
  * Quadro (kanban) de contatos por situação. No computador, arraste o cartão para outra coluna;
- * no celular, use "Mover para". A gravação usa a mesma ação da ficha (RLS no banco).
+ * no celular (ou pelo teclado), use o botão "Mover para". A gravação usa a mesma ação da ficha (RLS no banco).
  */
 export function Board({ cards }: { cards: BoardCard[] }) {
   const [, start] = useTransition();
@@ -30,13 +42,16 @@ export function Board({ cards }: { cards: BoardCard[] }) {
   }
 
   return (
-    <div className="board">
+    <div className="-mx-4 grid snap-x snap-mandatory auto-cols-[82vw] grid-flow-col items-start gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:auto-cols-[minmax(196px,1fr)] sm:snap-none sm:px-6">
       {CONTACT_STATUS.map((st) => {
         const col = view.filter((c) => c.status === st);
         return (
           <section
             key={st}
-            className={over === st ? "col over" : "col"}
+            className={cn(
+              "flex min-h-52 snap-center flex-col overflow-hidden rounded-xl border bg-muted/70 transition-colors sm:max-h-[calc(100dvh-250px)]",
+              over === st && "border-primary bg-brand-soft",
+            )}
             data-s={st}
             aria-label={STATUS_LABEL[st]}
             onDragOver={(e) => {
@@ -50,48 +65,68 @@ export function Board({ cards }: { cards: BoardCard[] }) {
               moveTo(e.dataTransfer.getData("text/plain"), st);
             }}
           >
-            <header className="col-h">
-              <span className={`st st-${st}`}>{STATUS_LABEL[st]}</span>
-              <b className="mono small mut">{col.length}</b>
+            <header className="flex items-center gap-2 px-3.5 pt-3.5 pb-2.5">
+              <span className={cn("size-2.5 rounded-full", TONE_FILL[STATUS_TONE[st]])} aria-hidden="true" />
+              <h2 className="text-[13px] font-semibold">{STATUS_LABEL[st]}</h2>
+              <span className="ml-auto rounded-full bg-card px-2 text-xs leading-5 font-medium text-muted-foreground tabular-nums">
+                {col.length}
+              </span>
             </header>
-            <div className="col-body">
-              {col.length === 0 && <p className="small mut col-empty">Arraste um contato para cá</p>}
+            <div className="flex flex-col gap-2 overflow-y-auto px-2 pb-2">
+              {col.length === 0 && (
+                <p className="rounded-lg border border-dashed border-input px-2 py-8 text-center text-xs text-muted-foreground">
+                  Arraste um contato para cá
+                </p>
+              )}
               {col.map((c) => (
                 <article
                   key={c.id}
-                  className="kcard"
+                  className="flex shrink-0 cursor-grab flex-col gap-2.5 rounded-lg border bg-card p-3 shadow-xs transition-shadow hover:shadow-md active:cursor-grabbing"
                   draggable
                   onDragStart={(e) => {
                     e.dataTransfer.setData("text/plain", c.id);
                     e.dataTransfer.effectAllowed = "move";
                   }}
                 >
-                  <Link href={`/contatos/${c.id}`} className="kcard-name ell">
-                    {c.name}
-                  </Link>
-                  <span className="small mut mono">{formatPhone(c.phone)}</span>
+                  <div className="flex items-center gap-2.5">
+                    <Avatar name={c.name} size="sm" />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <Link href={`/contatos/${c.id}`} className="truncate font-medium hover:text-primary">
+                        {c.name}
+                      </Link>
+                      <span className="text-xs text-muted-foreground tabular-nums">{formatPhone(c.phone)}</span>
+                    </div>
+                  </div>
                   {c.tags.length > 0 && (
-                    <div className="row" style={{ gap: 4 }}>
+                    <div className="flex flex-wrap gap-1">
                       {c.tags.map((t) => (
-                        <span key={t.id} className="tag" data-c={t.color}>
+                        <TagBadge key={t.id} color={t.color}>
                           {t.name}
-                        </span>
+                        </TagBadge>
                       ))}
                     </div>
                   )}
-                  <div className="kcard-f">
-                    <span className="small mut">{SOURCE_LABEL[c.source as keyof typeof SOURCE_LABEL] ?? c.source}</span>
-                    <select
-                      aria-label={`Mover ${c.name} para`}
-                      value={c.status}
-                      onChange={(e) => moveTo(c.id, e.target.value as ContactStatus)}
-                    >
-                      {CONTACT_STATUS.map((k) => (
-                        <option key={k} value={k}>
-                          {STATUS_LABEL[k]}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-center justify-between gap-2 border-t pt-2">
+                    <span className="truncate text-xs text-muted-foreground">
+                      {SOURCE_LABEL[c.source as keyof typeof SOURCE_LABEL] ?? c.source}
+                    </span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={`Mover ${c.name} para`}
+                        className="-my-1 -mr-1.5 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <ArrowRightLeft className="size-3.5" aria-hidden="true" /> Mover
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>Mover para</DropdownMenuLabel>
+                        {CONTACT_STATUS.filter((k) => k !== c.status).map((k) => (
+                          <DropdownMenuItem key={k} onSelect={() => moveTo(c.id, k)}>
+                            <span className={cn("size-2 rounded-full", TONE_FILL[STATUS_TONE[k]])} aria-hidden="true" />
+                            {STATUS_LABEL[k]}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </article>
               ))}

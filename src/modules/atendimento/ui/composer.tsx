@@ -2,7 +2,10 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { sendReply } from "../actions";
+import { Alert } from "@/shared/ui/alert";
+import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
+import { Textarea } from "@/shared/ui/input";
 
 const QUICK = [
   "Olá! Obrigado pelo contato. Como posso ajudar?",
@@ -20,24 +23,25 @@ export function Composer({ id, disabled, reason }: { id: string; disabled: boole
     if (state && !state.error) ref.current?.reset();
   }, [state]);
 
+  const box = "flex flex-col gap-2.5 border-t bg-card p-3 sm:px-4";
   if (disabled) {
     return (
-      <div className="comp">
-        <p className="msg err" role="status">
+      <div className={box}>
+        <Alert tone="err" role="status">
           {reason}
-        </p>
+        </Alert>
       </div>
     );
   }
   return (
-    <form ref={ref} action={run} className="comp">
+    <form ref={ref} action={run} className={box}>
       <input type="hidden" name="id" value={id} />
-      <div className="qr" aria-label="Respostas rápidas">
+      <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Respostas rápidas">
         {QUICK.map((q) => (
           <button
             key={q}
             type="button"
-            className="chip"
+            className="h-7.5 shrink-0 rounded-full border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             onClick={() => {
               if (area.current) {
                 area.current.value = q;
@@ -50,19 +54,19 @@ export function Composer({ id, disabled, reason }: { id: string; disabled: boole
         ))}
       </div>
       {state?.error && (
-        <p role="alert" className="msg err">
+        <Alert role="alert" tone="err">
           {state.error}
-        </p>
+        </Alert>
       )}
-      <div className="row" style={{ alignItems: "flex-end", flexWrap: "nowrap" }}>
-        <textarea
+      <div className="flex items-end gap-2">
+        <Textarea
           ref={area}
           name="body"
           rows={2}
           maxLength={4096}
           placeholder="Escreva a resposta…"
           aria-label="Mensagem"
-          style={{ minHeight: 44 }}
+          className="min-h-11"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -70,9 +74,9 @@ export function Composer({ id, disabled, reason }: { id: string; disabled: boole
             }
           }}
         />
-        <button className="btn primary icon" type="submit" disabled={pending} aria-label="Enviar">
+        <Button size="icon" className="size-11" type="submit" disabled={pending} aria-label="Enviar">
           <Icon name="send" />
-        </button>
+        </Button>
       </div>
     </form>
   );

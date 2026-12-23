@@ -18,9 +18,16 @@ import {
   type ContactStatus,
 } from "@/modules/crm/schema";
 import { ContactFields, StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { Alert } from "@/shared/ui/alert";
+import { Avatar } from "@/shared/ui/avatar";
+import { Badge, TagBadge } from "@/shared/ui/badge";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader } from "@/shared/ui/card";
+import { cn } from "@/shared/ui/cn";
 import { Form } from "@/shared/ui/form";
 import { Icon } from "@/shared/ui/icons";
-import { initials } from "@/shared/ui/shell";
+import { FormField, Input, NativeSelect, Textarea } from "@/shared/ui/input";
+import { BackLink } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Contato" };
 
@@ -75,201 +82,233 @@ export default async function ContactPage({
 
   return (
     <>
-      <div>
-        <Link href="/contatos" className="back">
-          <Icon name="left" size={16} /> Contatos
-        </Link>
-      </div>
-      <section className="card head" style={{ alignItems: "center" }}>
-        <div className="profile">
-          <span className="av lg">{initials(c.name)}</span>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <h1>{c.name}</h1>
-            <div className="row" style={{ gap: 8 }}>
-              <StatusBadge status={c.status} />
-              <span className="mut mono" style={{ fontSize: 13 }}>
-                {formatPhone(c.phone)}
-              </span>
-              {tags.map((t) => (
-                <span key={t.id} className="tag" data-c={t.color}>
-                  {t.name}
-                </span>
-              ))}
+      <BackLink href="/contatos" label="Contatos" />
+      <Card>
+        <CardContent className="gap-5 2xl:flex-row 2xl:items-center 2xl:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <Avatar name={c.name} size="lg" />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h1 className="text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">{c.name}</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground tabular-nums">{formatPhone(c.phone)}</span>
+                <StatusBadge status={c.status} />
+                {tags.map((t) => (
+                  <TagBadge key={t.id} color={t.color}>
+                    {t.name}
+                  </TagBadge>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
-          <form action={setContactStatus} className="row" style={{ gap: 8, alignItems: "flex-end" }}>
-            <input type="hidden" name="id" value={c.id} />
-            <label className="field" style={{ minWidth: 170 }}>
-              Situação
-              <select name="status" defaultValue={c.status}>
+          <div className="flex flex-wrap items-center gap-2">
+            <form action={setContactStatus} className="flex items-center gap-2">
+              <input type="hidden" name="id" value={c.id} />
+              <NativeSelect name="status" defaultValue={c.status} aria-label="Situação" wrapperClassName="w-44">
                 {CONTACT_STATUS.map((st) => (
                   <option key={st} value={st}>
                     {STATUS_LABEL[st]}
                   </option>
                 ))}
-              </select>
-            </label>
-            <button className="btn" type="submit">
-              Aplicar
-            </button>
-          </form>
-          <Link className="btn" href={`/agenda/novo?contato=${c.id}`}>
-            <Icon name="cal" /> Agendar
-          </Link>
-          {conversationId ? (
-            <Link className="btn" href={`/atendimento?aba=todas&c=${conversationId}`}>
-              <Icon name="chat" /> Abrir conversa
+              </NativeSelect>
+              <Button variant="outline" type="submit">
+                Aplicar
+              </Button>
+            </form>
+            <Link className={buttonVariants({ variant: "outline" })} href={`/agenda/novo?contato=${c.id}`}>
+              <Icon name="cal" /> Agendar
             </Link>
-          ) : (
-            <a className="btn" href={`https://wa.me/${c.phone}`} target="_blank" rel="noopener noreferrer">
-              <Icon name="chat" /> WhatsApp
-            </a>
-          )}
-        </div>
-      </section>
+            {conversationId ? (
+              <Link className={buttonVariants()} href={`/atendimento?aba=todas&c=${conversationId}`}>
+                <Icon name="chat" /> Abrir conversa
+              </Link>
+            ) : (
+              <a
+                className={buttonVariants()}
+                href={`https://wa.me/${c.phone}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="wa" /> WhatsApp
+              </a>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {created && (
-        <p role="status" className="msg ok">
+        <Alert role="status" tone="ok">
           Contato cadastrado.
-        </p>
+        </Alert>
       )}
 
-      <div className="detail">
-        <div className="stack">
-          <section className="card stack">
-            <h2>Dados do contato</h2>
-            <Form action={updateContact} submit="Salvar alterações">
-              <input type="hidden" name="id" value={c.id} />
-              <ContactFields v={c} />
-            </Form>
-          </section>
-
-          {can(s.role, "crm:delete") && (
-            <section className="card row danger-zone" style={{ justifyContent: "space-between" }}>
-              <div>
-                <h2>Excluir contato</h2>
-                <p className="mut" style={{ marginTop: 4, fontSize: 13 }}>
-                  Apaga o contato, as etiquetas dele e o histórico. Não dá para desfazer.
-                </p>
-              </div>
-              <form action={deleteContact}>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader title="Dados do contato" />
+            <CardContent>
+              <Form action={updateContact} submit="Salvar alterações">
                 <input type="hidden" name="id" value={c.id} />
-                <button className="btn danger" type="submit">
-                  <Icon name="trash" size={16} /> Excluir
-                </button>
-              </form>
-            </section>
-          )}
-        </div>
+                <ContactFields v={c} />
+              </Form>
+            </CardContent>
+          </Card>
 
-        <div className="stack">
-          <section className="card stack">
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <h2>Agenda</h2>
-              <Link href={`/agenda/novo?contato=${c.id}`} className="btn ghost sm">
-                <Icon name="plus" size={16} /> Novo horário
-              </Link>
-            </div>
-            {appts.length === 0 ? (
-              <p className="mut">Nenhum horário recente ou futuro.</p>
-            ) : (
-              <ul className="mini-appts">
-                {appts.map((a) => (
-                  <li key={a.id}>
-                    <Link href={`/agenda?dia=${dayOf(a.starts_at)}`} className="mono small">
-                      {dayLabel(dayOf(a.starts_at), { day: "2-digit", month: "2-digit" })} {timeOf(a.starts_at)}
-                    </Link>
-                    <span className="grow small">{APPT_KIND_LABEL[a.kind]}</span>
-                    <span className={`badge ${APPT_STATUS_TONE[a.status]}`}>{APPT_STATUS_LABEL[a.status]}</span>
+          <Card>
+            <CardHeader title="Histórico" />
+            <CardContent className="gap-6">
+              <Form action={addNote} submit="Registrar anotação" variant="secondary">
+                <input type="hidden" name="contactId" value={c.id} />
+                <FormField label="Nova anotação" hint="sem dados clínicos">
+                  <Textarea name="body" maxLength={1000} className="min-h-16" />
+                </FormField>
+              </Form>
+              <ul className="flex flex-col">
+                {events.map((e) => (
+                  <li key={e.id} className="group relative flex flex-col gap-0.5 pb-5 pl-7 last:pb-0">
+                    <span
+                      className="absolute top-4 bottom-0 left-[5px] w-px bg-border group-last:hidden"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={cn(
+                        "absolute top-1 left-0 size-[11px] rounded-full border-2 bg-card",
+                        e.kind === "note" ? "border-info" : "border-primary",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="font-medium">{describe(e)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {when(e.created_at)}
+                      {e.actor ? ` · ${e.actor}` : " · Sistema"}
+                    </span>
+                    {e.body && (
+                      <span className="mt-1.5 rounded-lg bg-muted px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {e.body}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
+            </CardContent>
+          </Card>
+        </div>
 
-          <section className="card row" style={{ justifyContent: "space-between" }}>
-            <div>
-              <h2>Campanhas</h2>
-              <p className="mut small" style={{ marginTop: 4 }}>
-                {c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
-              </p>
-            </div>
-            <form action={setOptOut}>
-              <input type="hidden" name="id" value={c.id} />
-              <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
-              <button className="btn sm" type="submit">
-                {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
-              </button>
-            </form>
-          </section>
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader
+              title="Agenda"
+              action={
+                <Link
+                  href={`/agenda/novo?contato=${c.id}`}
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <Icon name="plus" size={16} /> Novo horário
+                </Link>
+              }
+            />
+            <CardContent className="pt-3">
+              {appts.length === 0 ? (
+                <p className="text-muted-foreground">Nenhum horário recente ou futuro.</p>
+              ) : (
+                <ul className="flex flex-col divide-y">
+                  {appts.map((a) => (
+                    <li key={a.id} className="flex items-center gap-3 py-2.5">
+                      <Link
+                        href={`/agenda?dia=${dayOf(a.starts_at)}`}
+                        className="shrink-0 text-[13px] font-medium tabular-nums hover:text-primary"
+                      >
+                        {dayLabel(dayOf(a.starts_at), { day: "2-digit", month: "2-digit" })} {timeOf(a.starts_at)}
+                      </Link>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+                        {APPT_KIND_LABEL[a.kind]}
+                      </span>
+                      <Badge tone={APPT_STATUS_TONE[a.status]}>{APPT_STATUS_LABEL[a.status]}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
 
-          <section className="card stack">
-            <h2>Etiquetas</h2>
-            {tags.length ? (
-              <div className="row" style={{ gap: 6 }}>
-                {tags.map((t) => (
-                  <form key={t.id} action={removeTag} className="tag" data-c={t.color}>
-                    <input type="hidden" name="contactId" value={c.id} />
-                    <input type="hidden" name="tagId" value={t.id} />
-                    {t.name}
-                    <button type="submit" aria-label={`Tirar etiqueta ${t.name}`}>
-                      ×
-                    </button>
+          <Card>
+            <CardHeader title="Etiquetas" />
+            <CardContent>
+              {tags.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((t) => (
+                    <form key={t.id} action={removeTag}>
+                      <input type="hidden" name="contactId" value={c.id} />
+                      <input type="hidden" name="tagId" value={t.id} />
+                      <TagBadge color={t.color}>
+                        {t.name}
+                        <button
+                          type="submit"
+                          aria-label={`Tirar etiqueta ${t.name}`}
+                          className="-mr-1 grid size-6 place-items-center rounded text-base leading-none hover:bg-foreground/10"
+                        >
+                          ×
+                        </button>
+                      </TagBadge>
+                    </form>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground">Sem etiquetas.</p>
+              )}
+              <Form action={addTag} submit="Adicionar etiqueta" variant="secondary">
+                <input type="hidden" name="contactId" value={c.id} />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField label="Etiqueta">
+                    <Input name="name" placeholder="Ex.: Retorno, Convênio" maxLength={40} autoComplete="off" />
+                  </FormField>
+                  <FormField label="Cor" hint="se for nova">
+                    <NativeSelect name="color" defaultValue="teal">
+                      {TAG_COLORS.map((col) => (
+                        <option key={col} value={col}>
+                          {COLOR_LABEL[col]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </FormField>
+                </div>
+              </Form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Campanhas"
+              description={c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
+              className="pb-5"
+              action={
+                <form action={setOptOut}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
+                  <Button variant="outline" size="sm" type="submit">
+                    {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
+                  </Button>
+                </form>
+              }
+            />
+          </Card>
+
+          {can(s.role, "crm:delete") && (
+            <Card className="border-destructive/30">
+              <CardHeader
+                title="Excluir contato"
+                description="Apaga o contato, as etiquetas dele e o histórico. Não dá para desfazer."
+                className="pb-5"
+                action={
+                  <form action={deleteContact}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <Button variant="destructive" size="sm" type="submit">
+                      <Icon name="trash" size={16} /> Excluir
+                    </Button>
                   </form>
-                ))}
-              </div>
-            ) : (
-              <p className="mut">Sem etiquetas.</p>
-            )}
-            <Form action={addTag} submit="Adicionar etiqueta" variant="secondary">
-              <input type="hidden" name="contactId" value={c.id} />
-              <div className="grid2">
-                <label className="field">
-                  Etiqueta
-                  <input name="name" placeholder="Ex.: Retorno, Convênio" maxLength={40} autoComplete="off" />
-                </label>
-                <label className="field">
-                  <span className="lbl">
-                    Cor <span className="hint">se for nova</span>
-                  </span>
-                  <select name="color" defaultValue="teal">
-                    {TAG_COLORS.map((col) => (
-                      <option key={col} value={col}>
-                        {COLOR_LABEL[col]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </Form>
-          </section>
-
-          <section className="card stack">
-            <h2>Histórico</h2>
-            <Form action={addNote} submit="Registrar anotação" variant="secondary">
-              <input type="hidden" name="contactId" value={c.id} />
-              <label className="field">
-                <span className="lbl">
-                  Nova anotação <span className="hint">sem dados clínicos</span>
-                </span>
-                <textarea name="body" maxLength={1000} style={{ minHeight: 64 }} />
-              </label>
-            </Form>
-            <ul className="timeline">
-              {events.map((e) => (
-                <li key={e.id} className={e.kind === "note" ? "note" : undefined}>
-                  <span style={{ fontWeight: 500 }}>{describe(e)}</span>
-                  <span className="mut small">
-                    {when(e.created_at)}
-                    {e.actor ? ` · ${e.actor}` : " · Sistema"}
-                  </span>
-                  {e.body && <span className="body">{e.body}</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
+                }
+              />
+            </Card>
+          )}
         </div>
       </div>
     </>

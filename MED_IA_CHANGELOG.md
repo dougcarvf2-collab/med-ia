@@ -123,3 +123,15 @@ Pedido do dono do produto: "implemente a integração com o WhatsApp igual o WaS
 - **Testes executados:** 50 testes unitários, typecheck e next build; os 6 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com a extensão instalada, o app e o banco locais e um WhatsApp Web **simulado**.
 - **NÃO executados:** WhatsApp Web real com número real; migração 0007 em produção.
 - **Pendente:** aplicar a migração 0007 antes de publicar; teste com número real.
+
+## 2026-12-23 — Tema novo: Tailwind CSS 4 e componentes no padrão shadcn/ui
+Pedido do dono do produto: "aplique um tema usando algum framework como material ou Bootstrap ou algo mais atual pois o template atual está muito simples e amador".
+- **Escolha:** Tailwind CSS 4 com componentes no padrão shadcn/ui (Radix UI, ícones Lucide). O código dos componentes fica no repositório e as páginas continuam sendo renderizadas no servidor.
+- **Criados:** postcss.config.mjs, components.json, src/shared/ui/{alert,avatar,badge,button,card,dropdown-menu,input,logo,page-parts,progress,table,user-menu}.tsx, src/shared/ui/cn.ts.
+- **Alterados:** globals.css (agora só tokens), todas as telas e os componentes de src/shared/ui e src/modules/*/ui, src/core/auth/link-session.tsx (só o visual dos avisos), package.json, docs/wiki/03-design-system.md, MED_IA_ARCHITECTURE.md.
+- **Mudanças de uso:** "Sair" foi para o menu do usuário no topo; busca de contatos no topo de todas as telas da clínica; no quadro, a lista "Mover para" virou um menu; na ficha, o histórico foi para a coluna principal.
+- **Preservado:** regras de negócio, ações, consultas, permissões, banco e extensão do Chrome sem mudança.
+- **Correção:** depois de salvar, a lista de situação (agenda e ficha) voltava a mostrar o valor antigo, embora o novo estivesse gravado; agora mostra o que foi salvo.
+- **Testes executados:** typecheck, 50 testes unitários e next build; comparação automática de 23 telas antes e depois (campos, botões e links iguais, fora as mudanças de uso acima); cliques no Chromium (mover e arrastar no quadro, situação na agenda, busca, resposta rápida, sair, menu no celular). Tudo com um Supabase simulado e dados fictícios.
+- **NÃO executados:** Supabase real, Safari e Firefox.
+- **Pendente:** aprovação visual do dono do produto; o popup da extensão do Chrome continua com o visual anterior.

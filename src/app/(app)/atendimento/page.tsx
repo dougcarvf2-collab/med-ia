@@ -22,8 +22,14 @@ import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { webOnline } from "@/modules/whatsapp/web";
 import { WINDOW_MS, windowOpen } from "@/modules/whatsapp/webhook";
 import { can } from "@/core/permissions";
+import { Alert } from "@/shared/ui/alert";
+import { Avatar } from "@/shared/ui/avatar";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
+import { cn } from "@/shared/ui/cn";
 import { Icon } from "@/shared/ui/icons";
-import { initials } from "@/shared/ui/shell";
+import { NativeSelect, SearchInput } from "@/shared/ui/input";
+import { EmptyState, FilterChips } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Atendimento" };
 
@@ -48,22 +54,33 @@ const STATUS_TXT: Record<string, string> = {
 function Bubble({ m, names }: { m: MessageRow; names: Map<string, string> }) {
   if (m.direction === "system") {
     return (
-      <div className="m sys">
+      <div className="my-1 self-center rounded-full bg-card px-3 py-1 text-center text-xs text-muted-foreground shadow-xs">
         {m.body} · {hour(m.created_at)}
       </div>
     );
   }
   const out = m.direction === "out";
   return (
-    <div className={`m ${out ? "mine" : ""} ${m.kind === "unsupported" ? "unsup" : ""}`}>
-      {out && m.sender_id && <div className="who">{names.get(m.sender_id) ?? "Equipe"}</div>}
+    <div
+      className={cn(
+        "max-w-[min(82%,560px)] rounded-2xl px-3.5 py-2 whitespace-pre-wrap shadow-xs [overflow-wrap:anywhere]",
+        out ? "self-end rounded-br-md bg-primary text-primary-foreground" : "self-start rounded-bl-md bg-card",
+        m.kind === "unsupported" && "italic",
+      )}
+    >
+      {out && m.sender_id && <div className="mb-0.5 text-xs font-semibold">{names.get(m.sender_id) ?? "Equipe"}</div>}
       {m.body}
-      <div className="meta">
+      <div className={cn("mt-0.5 text-right text-[11px]", !out && "text-muted-foreground")}>
         {hour(m.created_at)}
         {out && (
-          <span className={m.status === "failed" ? "fail" : undefined} title={m.error ?? undefined}>
-            {" "}
-            · {STATUS_TXT[m.status] ?? m.status}
+          <span
+            className={cn(
+              m.status === "failed" && "ml-1 rounded bg-destructive-soft px-1 font-semibold text-destructive",
+            )}
+            title={m.error ?? undefined}
+          >
+            {m.status === "failed" ? "" : " · "}
+            {STATUS_TXT[m.status] ?? m.status}
           </span>
         )}
       </div>
@@ -109,79 +126,88 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const left = c?.last_inbound_at ? Math.max(0, new Date(c.last_inbound_at).getTime() + WINDOW_MS - Date.now()) : 0;
 
   return (
-    <>
+    <div className="flex h-[calc(100dvh-96px)] min-h-[520px] flex-col gap-4 sm:h-[calc(100dvh-112px)]">
+      <h1 className="sr-only">Atendimento</h1>
       <AutoRefresh />
       {!wa.channel && (
-        <p className="msg err" role="status">
+        <Alert tone="err" role="status">
           O WhatsApp da clínica ainda não está conectado.{" "}
           {can(s.role, "whatsapp:manage") ? (
             <Link href="/configuracoes#whatsapp">Conectar agora</Link>
           ) : (
             "Peça a um administrador para conectar em Configurações."
           )}
-        </p>
+        </Alert>
       )}
       {web && !webOnline(wa.web) && (
-        <p className="msg err" role="status">
+        <Alert tone="err" role="status">
           O WhatsApp Web da clínica está fechado ou desconectado. As respostas ficam na fila e saem quando ele for
           aberto no computador com a extensão.
-        </p>
+        </Alert>
       )}
-      <div className={`inbox card flush ${c ? "chatmode" : ""}`}>
-        <section className="ilist" aria-label="Conversas">
-          <div
-            style={{
-              padding: 12,
-              display: "flex",
-              flexDirection: "column",
-              gap: 10,
-              borderBottom: "1px solid var(--bd)",
-            }}
-          >
-            <nav className="chips" aria-label="Filas">
-              {TABS.map((t) => (
-                <Link key={t} href={href({ aba: t })} className="chip" aria-current={t === tab}>
-                  {TAB_LABEL[t]}
-                  {t !== "concluidas" && <b>{counts[t]}</b>}
-                </Link>
-              ))}
-            </nav>
-            <form className="search" role="search">
+      <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[384px_minmax(0,1fr)]">
+        <section
+          className={cn("min-h-0 min-w-0 flex-col lg:flex lg:border-r", c ? "hidden" : "flex")}
+          aria-label="Conversas"
+        >
+          <div className="flex flex-col gap-3 border-b p-3">
+            <FilterChips
+              label="Filas"
+              className="gap-1 *:px-2.5"
+              items={TABS.map((t) => ({
+                href: href({ aba: t }),
+                label: TAB_LABEL[t],
+                active: t === tab,
+                count: t === "concluidas" ? undefined : counts[t],
+              }))}
+            />
+            <form role="search">
               <input type="hidden" name="aba" value={tab} />
-              <Icon name="search" size={16} />
-              <input name="q" defaultValue={q} placeholder="Buscar por nome" aria-label="Buscar conversa por nome" />
+              <SearchInput
+                name="q"
+                defaultValue={q}
+                placeholder="Buscar por nome"
+                aria-label="Buscar conversa por nome"
+              />
             </form>
           </div>
-          <div className="items">
+          <div className="flex-1 overflow-y-auto p-2">
             {list.length === 0 ? (
-              <div className="empty">
-                <span className="ico">
-                  <Icon name="inbox" size={26} />
-                </span>
-                <h2>Nada por aqui</h2>
-                <p className="mut">
-                  {tab === "pendentes" ? "Nenhuma conversa esperando responsável." : "Nenhuma conversa nesta fila."}
-                </p>
-              </div>
+              <EmptyState icon="inbox" title="Nada por aqui">
+                {tab === "pendentes" ? "Nenhuma conversa esperando responsável." : "Nenhuma conversa nesta fila."}
+              </EmptyState>
             ) : (
               list.map((it) => (
                 <Link
                   key={it.id}
                   href={href({ c: it.id })}
-                  className="ci"
+                  className="flex gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted aria-[current=true]:bg-brand-soft"
                   aria-current={it.id === cid ? "true" : undefined}
                 >
-                  <span className="av">{initials(it.contact.name)}</span>
-                  <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                      <b className="ell grow">{it.contact.name}</b>
-                      <span className="mut small">{shortWhen(it.last_message_at)}</span>
+                  <Avatar name={it.contact.name} className="mt-0.5" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-baseline gap-2">
+                      <b className="min-w-0 flex-1 truncate font-semibold">{it.contact.name}</b>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {shortWhen(it.last_message_at)}
+                      </span>
                     </span>
-                    <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                      <span className="mut ell grow small">{it.last_preview ?? "—"}</span>
-                      {it.unread_count > 0 && <span className="un">{it.unread_count}</span>}
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-[13px]",
+                          it.unread_count > 0 ? "font-medium" : "text-muted-foreground",
+                        )}
+                      >
+                        {it.last_preview ?? "—"}
+                      </span>
+                      {it.unread_count > 0 && (
+                        <span className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] leading-4.5 font-semibold text-primary-foreground tabular-nums">
+                          {it.unread_count}
+                        </span>
+                      )}
                     </span>
-                    <span className="mut small ell">
+                    <span className="truncate text-xs text-muted-foreground">
                       {it.assignee_id ? `Com ${names.get(it.assignee_id) ?? "alguém"}` : "Sem responsável"}
                     </span>
                   </span>
@@ -191,62 +217,60 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
           </div>
         </section>
 
-        <section className="chat" aria-label="Conversa">
+        <section
+          className={cn("min-h-0 min-w-0 flex-col bg-muted/60 lg:flex", c ? "flex" : "hidden")}
+          aria-label="Conversa"
+        >
           {!c ? (
-            <div className="empty" style={{ margin: "auto" }}>
-              <span className="ico">
-                <Icon name="chat" size={26} />
-              </span>
-              <h2>Escolha uma conversa</h2>
-              <p className="mut">As mensagens do WhatsApp da clínica aparecem aqui.</p>
-            </div>
+            <EmptyState icon="chats" title="Escolha uma conversa" className="m-auto">
+              As mensagens do WhatsApp da clínica aparecem aqui.
+            </EmptyState>
           ) : (
             <>
-              <header className="chat-h">
-                <Link href={href({ c: null })} className="btn ghost icon back-m" aria-label="Voltar para a lista">
+              <header className="flex flex-wrap items-center gap-3 border-b bg-card px-3 py-3 sm:px-4">
+                <Link
+                  href={href({ c: null })}
+                  className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mr-2 lg:hidden")}
+                  aria-label="Voltar para a lista"
+                >
                   <Icon name="left" />
                 </Link>
-                <span className="av">{initials(c.contact.name)}</span>
-                <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
-                  <Link
-                    href={`/contatos/${c.contact.id}`}
-                    className="ell"
-                    style={{ color: "inherit", textDecoration: "none", fontWeight: 600 }}
-                  >
+                <Avatar name={c.contact.name} />
+                <span className="flex min-w-32 flex-1 flex-col">
+                  <Link href={`/contatos/${c.contact.id}`} className="truncate font-semibold hover:text-primary">
                     {c.contact.name}
                   </Link>
-                  <span className="mut small">
+                  <span className="truncate text-xs text-muted-foreground tabular-nums">
                     {formatPhone(c.contact.phone)} ·{" "}
                     {c.status === "closed" ? (
                       "Concluída"
                     ) : web ? (
                       "WhatsApp Web"
                     ) : win ? (
-                      <span style={{ color: "var(--ok)" }}>
-                        Janela aberta · {Math.ceil(left / 3_600_000)}h restantes
-                      </span>
+                      <span className="text-success">Janela aberta · {Math.ceil(left / 3_600_000)}h restantes</span>
                     ) : (
-                      <span style={{ color: "var(--wa)" }}>Janela de 24h fechada</span>
+                      <span className="text-warning">Janela de 24h fechada</span>
                     )}
                   </span>
                 </span>
                 {c.status === "open" && (
-                  <div className="row" style={{ gap: 8 }}>
+                  <>
                     {c.assignee_id !== s.userId && (
                       <form action={takeConversation}>
                         <input type="hidden" name="id" value={c.id} />
-                        <button className="btn sm" type="submit">
+                        <Button variant="outline" size="sm" type="submit">
                           Assumir
-                        </button>
+                        </Button>
                       </form>
                     )}
-                    <form action={assignConversation} className="row hide-sm" style={{ gap: 6, flexWrap: "nowrap" }}>
+                    <form action={assignConversation} className="hidden items-center gap-2 lg:flex">
                       <input type="hidden" name="id" value={c.id} />
-                      <select
+                      <NativeSelect
                         name="assignee"
                         defaultValue={c.assignee_id ?? "none"}
                         aria-label="Transferir para"
-                        style={{ height: 32, fontSize: 13, width: 160 }}
+                        className="h-8 text-[13px] md:text-[13px]"
+                        wrapperClassName="w-44"
                       >
                         <option value="none">Sem responsável</option>
                         {members.map((m) => (
@@ -254,20 +278,20 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                             {m.name}
                           </option>
                         ))}
-                      </select>
-                      <button className="btn sm" type="submit">
+                      </NativeSelect>
+                      <Button variant="outline" size="sm" type="submit">
                         Transferir
-                      </button>
+                      </Button>
                     </form>
-                  </div>
+                  </>
                 )}
                 <form action={setConversationStatus}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="status" value={c.status === "open" ? "closed" : "open"} />
-                  <button className={`btn sm ${c.status === "open" ? "primary" : ""}`} type="submit">
+                  <Button variant={c.status === "open" ? "default" : "outline"} size="sm" type="submit">
                     <Icon name={c.status === "open" ? "check" : "inbox"} size={16} />
                     {c.status === "open" ? "Concluir" : "Reabrir"}
-                  </button>
+                  </Button>
                 </form>
               </header>
               <MessageList count={open.messages.length}>
@@ -289,7 +313,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
             </>
           )}
         </section>
-      </div>
-    </>
+      </Card>
+    </div>
   );
 }

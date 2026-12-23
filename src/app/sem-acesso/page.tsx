@@ -1,19 +1,17 @@
 import { logout } from "@/core/auth/actions";
-import { AuthLayout } from "@/shared/ui/auth-layout";
+import { AuthLayout, AuthTitle } from "@/shared/ui/auth-layout";
+import { Button } from "@/shared/ui/button";
 
 export default function NoAccessPage() {
   return (
     <AuthLayout>
-      <div>
-        <h1>Sem acesso</h1>
-        <p className="mut" style={{ marginTop: 4 }}>
-          Sua conta não está ligada a nenhuma clínica ativa. Fale com quem administra o MED.IA na sua clínica.
-        </p>
-      </div>
+      <AuthTitle title="Sem acesso">
+        Sua conta não está ligada a nenhuma clínica ativa. Fale com quem administra o MED.IA na sua clínica.
+      </AuthTitle>
       <form action={logout}>
-        <button className="btn" type="submit">
+        <Button variant="outline" type="submit">
           Sair
-        </button>
+        </Button>
       </form>
     </AuthLayout>
   );

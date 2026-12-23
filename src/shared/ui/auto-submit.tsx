@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useTransition } from "react";
+import { NativeSelect } from "./input";
 
 /** Select que envia o formulário ao mudar (sem botão "Salvar"). Usado em situação de horário e no quadro. */
 export function AutoSubmitSelect({
@@ -11,6 +12,7 @@ export function AutoSubmitSelect({
   options,
   label,
   className,
+  selectClassName,
 }: {
   action: (form: FormData) => Promise<void>;
   hidden: Record<string, string>;
@@ -19,6 +21,7 @@ export function AutoSubmitSelect({
   options: readonly (readonly [string, string])[];
   label: string;
   className?: string;
+  selectClassName?: string;
 }) {
   const ref = useRef<HTMLFormElement>(null);
   const [pending, start] = useTransition();
@@ -27,8 +30,9 @@ export function AutoSubmitSelect({
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <select
+      <NativeSelect
         name={name}
+        className={selectClassName}
         defaultValue={value}
         aria-label={label}
         disabled={pending}
@@ -39,7 +43,7 @@ export function AutoSubmitSelect({
             {l}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </form>
   );
 }

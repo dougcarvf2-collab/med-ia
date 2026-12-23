@@ -1,4 +1,6 @@
-import { CONTACT_SOURCE, CONTACT_STATUS, SOURCE_LABEL, STATUS_LABEL, formatPhone } from "../schema";
+import { CONTACT_SOURCE, CONTACT_STATUS, SOURCE_LABEL, STATUS_LABEL, formatPhone, type ContactStatus } from "../schema";
+import { Badge, type Tone } from "@/shared/ui/badge";
+import { FormField, Input, NativeSelect, Textarea } from "@/shared/ui/input";
 
 type Values = {
   name?: string;
@@ -13,14 +15,12 @@ type Values = {
 export function ContactFields({ v = {} }: { v?: Values }) {
   return (
     <>
-      <div className="grid2">
-        <label className="field">
-          Nome
-          <input name="name" defaultValue={v.name} autoComplete="off" required minLength={2} maxLength={120} />
-        </label>
-        <label className="field">
-          Telefone (WhatsApp)
-          <input
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Nome">
+          <Input name="name" defaultValue={v.name} autoComplete="off" required minLength={2} maxLength={120} />
+        </FormField>
+        <FormField label="Telefone (WhatsApp)">
+          <Input
             name="phone"
             type="tel"
             inputMode="tel"
@@ -28,44 +28,44 @@ export function ContactFields({ v = {} }: { v?: Values }) {
             defaultValue={v.phone ? formatPhone(v.phone) : undefined}
             required
           />
-        </label>
-        <label className="field">
-          <span className="lbl">
-            E-mail <span className="hint">opcional</span>
-          </span>
-          <input name="email" type="email" defaultValue={v.email ?? undefined} autoComplete="off" />
-        </label>
-        <label className="field">
-          Situação
-          <select name="status" defaultValue={v.status ?? "novo"}>
+        </FormField>
+        <FormField label="E-mail" hint="opcional">
+          <Input name="email" type="email" defaultValue={v.email ?? undefined} autoComplete="off" />
+        </FormField>
+        <FormField label="Situação">
+          <NativeSelect name="status" defaultValue={v.status ?? "novo"}>
             {CONTACT_STATUS.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="field">
-          Origem
-          <select name="source" defaultValue={v.source ?? "manual"}>
+          </NativeSelect>
+        </FormField>
+        <FormField label="Origem">
+          <NativeSelect name="source" defaultValue={v.source ?? "manual"}>
             {CONTACT_SOURCE.map((s) => (
               <option key={s} value={s}>
                 {SOURCE_LABEL[s]}
               </option>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </FormField>
       </div>
-      <label className="field">
-        <span className="lbl">
-          Observações administrativas <span className="hint">sem informação clínica: o CRM não é prontuário</span>
-        </span>
-        <textarea name="notes" defaultValue={v.notes ?? undefined} maxLength={2000} />
-      </label>
+      <FormField label="Observações administrativas" hint="sem informação clínica: o CRM não é prontuário">
+        <Textarea name="notes" defaultValue={v.notes ?? undefined} maxLength={2000} />
+      </FormField>
     </>
   );
 }
 
-export function StatusBadge({ status }: { status: keyof typeof STATUS_LABEL }) {
-  return <span className={`st st-${status}`}>{STATUS_LABEL[status]}</span>;
+export const STATUS_TONE: Record<ContactStatus, Tone> = {
+  novo: "in",
+  em_atendimento: "wa",
+  agendado: "br",
+  paciente: "ok",
+  inativo: "",
+};
+
+export function StatusBadge({ status }: { status: ContactStatus }) {
+  return <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge>;
 }

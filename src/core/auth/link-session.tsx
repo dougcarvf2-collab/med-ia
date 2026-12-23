@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/infrastructure/supabase/browser";
+import { Alert } from "@/shared/ui/alert";
 
 /**
  * Convites e recuperações gerados pelo Supabase chegam com a sessão no fragmento do endereço
@@ -28,16 +29,23 @@ export function LinkSession({ children }: { children?: React.ReactNode }) {
       .auth.setSession({ access_token, refresh_token })
       .then(({ error }) => {
         if (error) return setState("error");
-        window.location.replace(type === "invite" || type === "recovery" || type === "signup" ? "/definir-senha" : "/painel");
+        window.location.replace(
+          type === "invite" || type === "recovery" || type === "signup" ? "/definir-senha" : "/painel",
+        );
       });
   }, []);
 
-  if (state === "working") return <p role="status" className="msg ok">Confirmando seu acesso…</p>;
+  if (state === "working")
+    return (
+      <Alert role="status" tone="ok">
+        Confirmando seu acesso…
+      </Alert>
+    );
   if (state === "error")
     return (
-      <p role="alert" className="msg err">
+      <Alert role="alert" tone="err">
         O link expirou ou já foi usado. Peça um novo convite ou use &quot;Esqueci minha senha&quot;.
-      </p>
+      </Alert>
     );
   return <>{children}</>;
 }

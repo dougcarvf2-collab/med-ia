@@ -6,8 +6,10 @@ import { createAppointment } from "@/modules/agenda/actions";
 import { APPT_KIND, APPT_KIND_LABEL, isDay, today } from "@/modules/agenda/schema";
 import { teamMembers } from "@/modules/atendimento/queries";
 import { formatPhone } from "@/modules/crm/schema";
+import { Card, CardContent } from "@/shared/ui/card";
 import { Form } from "@/shared/ui/form";
-import { Icon } from "@/shared/ui/icons";
+import { FormField, Input, NativeSelect } from "@/shared/ui/input";
+import { PageHeader } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Novo horário" };
 
@@ -22,84 +24,77 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
   const [contacts, team] = await Promise.all([contactOptions(s.org.id), teamMembers(s.org.id)]);
 
   return (
-    <>
-      <div className="head">
-        <div>
-          <Link href={`/agenda?dia=${day}`} className="btn ghost sm" style={{ marginLeft: -12 }}>
-            <Icon name="left" size={16} /> Agenda
-          </Link>
-          <h1 style={{ marginTop: 8 }}>Novo horário</h1>
-        </div>
-      </div>
-      <section className="card" style={{ maxWidth: 640 }}>
-        {contacts.length === 0 ? (
-          <p className="mut">
-            Cadastre um contato antes de marcar o horário. <Link href="/contatos/novo">Novo contato</Link>
-          </p>
-        ) : (
-          <Form action={createAppointment} submit="Salvar horário">
-            <label className="field">
-              Contato
-              <select name="contactId" defaultValue={contactId} required>
-                <option value="">Escolha o contato</option>
-                {contacts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {formatPhone(c.phone)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid2">
-              <label className="field">
-                Data
-                <input name="day" type="date" defaultValue={day} required />
-              </label>
-              <label className="field">
-                Hora
-                <input name="time" type="time" defaultValue="09:00" step={300} required />
-              </label>
-            </div>
-            <div className="grid2">
-              <label className="field">
-                Tipo
-                <select name="kind" defaultValue="consulta">
-                  {APPT_KIND.map((k) => (
-                    <option key={k} value={k}>
-                      {APPT_KIND_LABEL[k]}
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+      <PageHeader title="Novo horário" back={{ href: `/agenda?dia=${day}`, label: "Agenda" }} />
+      <Card>
+        <CardContent>
+          {contacts.length === 0 ? (
+            <p className="text-muted-foreground">
+              Cadastre um contato antes de marcar o horário.{" "}
+              <Link href="/contatos/novo" className="font-medium text-primary hover:underline">
+                Novo contato
+              </Link>
+            </p>
+          ) : (
+            <Form action={createAppointment} submit="Salvar horário">
+              <FormField label="Contato">
+                <NativeSelect name="contactId" defaultValue={contactId} required>
+                  <option value="">Escolha o contato</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {formatPhone(c.phone)}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="field">
-                Duração
-                <select name="duration" defaultValue="30">
-                  {[15, 20, 30, 40, 45, 60, 90].map((m) => (
-                    <option key={m} value={m}>
-                      {m} minutos
+                </NativeSelect>
+              </FormField>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Data">
+                  <Input name="day" type="date" defaultValue={day} required />
+                </FormField>
+                <FormField label="Hora">
+                  <Input name="time" type="time" defaultValue="09:00" step={300} required />
+                </FormField>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Tipo">
+                  <NativeSelect name="kind" defaultValue="consulta">
+                    {APPT_KIND.map((k) => (
+                      <option key={k} value={k}>
+                        {APPT_KIND_LABEL[k]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Duração">
+                  <NativeSelect name="duration" defaultValue="30">
+                    {[15, 20, 30, 40, 45, 60, 90].map((m) => (
+                      <option key={m} value={m}>
+                        {m} minutos
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+              </div>
+              <FormField label="Profissional">
+                <NativeSelect name="professionalId" defaultValue="">
+                  <option value="">Sem profissional definido</option>
+                  {team.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
                     </option>
                   ))}
-                </select>
-              </label>
-            </div>
-            <label className="field">
-              Profissional
-              <select name="professionalId" defaultValue="">
-                <option value="">Sem profissional definido</option>
-                {team.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Observação administrativa (opcional)
-              <input name="notes" maxLength={500} placeholder="Ex.: convênio, trazer pedido, sala 2" />
-            </label>
-            <p className="small mut">Não registre informação clínica aqui. A agenda não é prontuário.</p>
-          </Form>
-        )}
-      </section>
-    </>
+                </NativeSelect>
+              </FormField>
+              <FormField label="Observação administrativa (opcional)">
+                <Input name="notes" maxLength={500} placeholder="Ex.: convênio, trazer pedido, sala 2" />
+              </FormField>
+              <p className="text-xs text-muted-foreground">
+                Não registre informação clínica aqui. A agenda não é prontuário.
+              </p>
+            </Form>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

@@ -3,7 +3,13 @@ import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
 import { listCampaigns } from "@/modules/campanhas/queries";
 import { CAMPAIGN_STATUS_LABEL, CAMPAIGN_STATUS_TONE } from "@/modules/campanhas/schema";
+import { Badge } from "@/shared/ui/badge";
+import { buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
+import { EmptyState, PageHeader, StatCard, StatGrid } from "@/shared/ui/page-parts";
+import { Progress } from "@/shared/ui/progress";
+import { Table, Td, Th, Tr } from "@/shared/ui/table";
 
 export const metadata: Metadata = { title: "Campanhas" };
 
@@ -24,105 +30,88 @@ export default async function CampaignsPage() {
 
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>Campanhas</h1>
-          <p className="mut">Uma mensagem para um grupo de contatos da clínica.</p>
-        </div>
-        <Link href="/campanhas/nova" className="btn primary">
+      <PageHeader title="Campanhas" description="Uma mensagem para um grupo de contatos da clínica.">
+        <Link href="/campanhas/nova" className={buttonVariants()}>
           <Icon name="plus" /> Nova campanha
         </Link>
-      </div>
+      </PageHeader>
 
-      <div className="kpis">
-        <div className="kpi">
-          <span className="k-top">Campanhas</span>
-          <b>{list.length}</b>
-        </div>
-        <div className="kpi">
-          <span className="k-top">Agendadas</span>
-          <b>{scheduled}</b>
-        </div>
-        <div className="kpi">
-          <span className="k-top">Mensagens enviadas</span>
-          <b>{sentTotal}</b>
-        </div>
-      </div>
+      <StatGrid>
+        <StatCard label="Campanhas" value={list.length} icon="send" />
+        <StatCard label="Agendadas" value={scheduled} icon="cal" tone="in" />
+        <StatCard label="Mensagens enviadas" value={sentTotal} icon="check" tone="ok" />
+      </StatGrid>
 
-      <section className="card flush">
+      <Card className="overflow-hidden">
         {list.length === 0 ? (
-          <div className="empty">
-            <span className="ico">
-              <Icon name="send" size={26} />
-            </span>
-            <h2>Nenhuma campanha ainda</h2>
-            <p className="mut" style={{ maxWidth: 460 }}>
-              Avise pacientes sobre retorno, confirme horários ou comunique mudanças da clínica para vários contatos de
-              uma vez.
-            </p>
-            <Link href="/campanhas/nova" className="btn primary" style={{ marginTop: 8 }}>
-              <Icon name="plus" /> Criar campanha
-            </Link>
-          </div>
+          <EmptyState
+            icon="send"
+            title="Nenhuma campanha ainda"
+            action={
+              <Link href="/campanhas/nova" className={buttonVariants()}>
+                <Icon name="plus" /> Criar campanha
+              </Link>
+            }
+          >
+            Avise pacientes sobre retorno, confirme horários ou comunique mudanças da clínica para vários contatos de
+            uma vez.
+          </EmptyState>
         ) : (
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Campanha</th>
-                  <th>Situação</th>
-                  <th className="hide-sm">Quando</th>
-                  <th>Envio</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((c) => {
-                  const done = c.sent + c.failed + c.skipped;
-                  const pct = c.total ? Math.round((done / c.total) * 100) : 0;
-                  return (
-                    <tr key={c.id} className="link">
-                      <td>
-                        <Link href={`/campanhas/${c.id}`} className="rowlink">
-                          {c.name}
-                        </Link>
-                        <div className="small mut mono">{c.template_name ?? "WhatsApp Web"}</div>
-                      </td>
-                      <td>
-                        <span className={`badge ${CAMPAIGN_STATUS_TONE[c.status]}`}>
-                          {CAMPAIGN_STATUS_LABEL[c.status]}
-                        </span>
-                      </td>
-                      <td className="hide-sm mut" style={{ whiteSpace: "nowrap" }}>
-                        {c.status === "agendada" && c.scheduled_at
-                          ? `Agendada para ${fmt(c.scheduled_at)}`
-                          : c.finished_at
-                            ? fmt(c.finished_at)
-                            : c.started_at
-                              ? `Desde ${fmt(c.started_at)}`
-                              : `Criada ${fmt(c.created_at)}`}
-                      </td>
-                      <td style={{ minWidth: 150 }}>
-                        {c.total ? (
-                          <div className="stack" style={{ gap: 4 }}>
-                            <span className="progress" aria-hidden="true">
-                              <i style={{ width: `${pct}%` }} />
-                            </span>
-                            <span className="small mut">
-                              {c.sent} de {c.total} enviadas{c.failed ? ` · ${c.failed} falhas` : ""}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="small mut">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Campanha</Th>
+                <Th>Situação</Th>
+                <Th className="hidden md:table-cell">Quando</Th>
+                <Th>Envio</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((c) => {
+                const done = c.sent + c.failed + c.skipped;
+                const pct = c.total ? Math.round((done / c.total) * 100) : 0;
+                return (
+                  <Tr key={c.id} className="relative">
+                    <Td>
+                      <Link
+                        href={`/campanhas/${c.id}`}
+                        className="font-medium after:absolute after:inset-0 hover:text-primary"
+                      >
+                        {c.name}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">{c.template_name ?? "WhatsApp Web"}</div>
+                    </Td>
+                    <Td>
+                      <Badge tone={CAMPAIGN_STATUS_TONE[c.status]}>{CAMPAIGN_STATUS_LABEL[c.status]}</Badge>
+                    </Td>
+                    <Td className="hidden whitespace-nowrap text-muted-foreground tabular-nums md:table-cell">
+                      {c.status === "agendada" && c.scheduled_at
+                        ? `Agendada para ${fmt(c.scheduled_at)}`
+                        : c.finished_at
+                          ? fmt(c.finished_at)
+                          : c.started_at
+                            ? `Desde ${fmt(c.started_at)}`
+                            : `Criada ${fmt(c.created_at)}`}
+                    </Td>
+                    <Td className="min-w-40">
+                      {c.total ? (
+                        <div className="flex flex-col gap-1.5">
+                          <Progress value={pct} />
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {c.sent} de {c.total} enviadas{c.failed ? ` · ${c.failed} falhas` : ""}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </tbody>
+          </Table>
         )}
-      </section>
+      </Card>
     </>
   );
 }

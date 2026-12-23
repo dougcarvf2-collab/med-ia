@@ -6,9 +6,15 @@ import { inboxCounts } from "@/modules/atendimento/queries";
 import { listAppointments } from "@/modules/agenda/queries";
 import { APPT_KIND_LABEL, APPT_STATUS_LABEL, APPT_STATUS_TONE, timeOf, today } from "@/modules/agenda/schema";
 import { CONTACT_STATUS, STATUS_LABEL, formatPhone } from "@/modules/crm/schema";
-import { StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { STATUS_TONE, StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { Avatar } from "@/shared/ui/avatar";
+import { Badge, TONE_FILL, type Tone } from "@/shared/ui/badge";
+import { buttonVariants } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader } from "@/shared/ui/card";
+import { cn } from "@/shared/ui/cn";
 import { Icon, type IconName } from "@/shared/ui/icons";
-import { initials } from "@/shared/ui/shell";
+import { EmptyState, PageHeader, StatCard, StatGrid } from "@/shared/ui/page-parts";
+import { Progress } from "@/shared/ui/progress";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -34,130 +40,125 @@ export default async function DashboardPage() {
     listAppointments(s.org.id, today(), 1),
   ]);
   const todayAppts = appts.filter((a) => a.status !== "cancelado");
-  const tiles: { label: string; value: number; href: string; icon: IconName }[] = [
-    { label: "Conversas pendentes", value: inbox.pendentes, href: "/atendimento?aba=pendentes", icon: "inbox" },
-    { label: "Minhas conversas", value: inbox.minhas, href: "/atendimento?aba=minhas", icon: "chat" },
-    { label: "Horários hoje", value: todayAppts.length, href: "/agenda", icon: "cal" },
-    { label: "Contatos", value: st.total, href: "/contatos", icon: "users" },
-    { label: "Novos em 7 dias", value: st.recent, href: "/contatos", icon: "plus" },
+  const tiles: { label: string; value: number; href: string; icon: IconName; tone: Tone }[] = [
+    {
+      label: "Conversas pendentes",
+      value: inbox.pendentes,
+      href: "/atendimento?aba=pendentes",
+      icon: "inbox",
+      tone: "wa",
+    },
+    { label: "Minhas conversas", value: inbox.minhas, href: "/atendimento?aba=minhas", icon: "chat", tone: "br" },
+    { label: "Horários hoje", value: todayAppts.length, href: "/agenda", icon: "cal", tone: "in" },
+    { label: "Contatos", value: st.total, href: "/contatos", icon: "users", tone: "br" },
+    { label: "Novos em 7 dias", value: st.recent, href: "/contatos", icon: "plus", tone: "ok" },
   ];
-  const max = Math.max(1, ...CONTACT_STATUS.map((k) => st[k]));
+  const share = (n: number) => (st.total ? (n / st.total) * 100 : 0);
+  const row = "flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/60";
 
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>
-            {greeting()}, {firstName(s.fullName)}
-          </h1>
-          <p className="mut">Resumo dos contatos da {s.org.name}.</p>
-        </div>
-        <Link href="/contatos/novo" className="btn primary">
+      <PageHeader
+        title={`${greeting()}, ${firstName(s.fullName)}`}
+        description={`Resumo do atendimento da ${s.org.name}.`}
+      >
+        <Link href="/contatos/novo" className={buttonVariants()}>
           <Icon name="plus" /> Novo contato
         </Link>
-      </div>
+      </PageHeader>
 
-      <div className="kpis">
+      <StatGrid>
         {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className="kpi">
-            <span className="k-top">
-              {t.label}
-              <span className="k-ico">
-                <Icon name={t.icon} size={16} />
-              </span>
-            </span>
-            <b>{t.value}</b>
-          </Link>
+          <StatCard key={t.label} {...t} />
         ))}
-      </div>
+      </StatGrid>
 
-      <div className="g2">
-        <section className="card flush">
-          <div className="card-h">
-            <h2>Últimos contatos</h2>
-            <Link href="/contatos" className="btn ghost sm">
-              Ver todos
-            </Link>
-          </div>
-          {recent.length === 0 ? (
-            <div className="empty">
-              <span className="ico">
-                <Icon name="users" size={26} />
-              </span>
-              <h2>Nenhum contato ainda</h2>
-              <p className="mut">Cadastre o primeiro para começar.</p>
-            </div>
-          ) : (
-            <div>
-              {recent.map((c) => (
-                <Link key={c.id} href={`/contatos/${c.id}`} className="li">
-                  <span className="av">{initials(c.name)}</span>
-                  <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
-                    <span className="ell" style={{ fontWeight: 600 }}>
-                      {c.name}
-                    </span>
-                    <span className="mut small">{formatPhone(c.phone)}</span>
-                  </span>
-                  <StatusBadge status={c.status} />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader
+              title="Horários de hoje"
+              action={
+                <Link href="/agenda" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  Abrir agenda
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
+              }
+            />
+            {todayAppts.length === 0 ? (
+              <EmptyState icon="cal" title="Nenhum horário marcado para hoje" className="py-10" />
+            ) : (
+              <div className="flex flex-col py-3">
+                {todayAppts.map((a) => (
+                  <Link key={a.id} href={`/contatos/${a.contact.id}`} className={row}>
+                    <span className="w-11 shrink-0 font-semibold tabular-nums">{timeOf(a.starts_at)}</span>
+                    <span
+                      className={cn("h-9 w-1 shrink-0 rounded-full", TONE_FILL[APPT_STATUS_TONE[a.status] as Tone])}
+                      aria-hidden="true"
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{a.contact.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {APPT_KIND_LABEL[a.kind]}
+                        <span className="sm:hidden"> · {APPT_STATUS_LABEL[a.status]}</span>
+                      </span>
+                    </span>
+                    <Badge tone={APPT_STATUS_TONE[a.status]} className="max-sm:hidden">
+                      {APPT_STATUS_LABEL[a.status]}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
+          <Card>
+            <CardHeader
+              title="Últimos contatos"
+              action={
+                <Link href="/contatos" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  Ver todos
+                </Link>
+              }
+            />
+            {recent.length === 0 ? (
+              <EmptyState icon="users" title="Nenhum contato ainda" className="py-10">
+                Cadastre o primeiro para começar.
+              </EmptyState>
+            ) : (
+              <div className="flex flex-col py-3">
+                {recent.map((c) => (
+                  <Link key={c.id} href={`/contatos/${c.id}`} className={row}>
+                    <Avatar name={c.name} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{c.name}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{formatPhone(c.phone)}</span>
+                    </span>
+                    <StatusBadge status={c.status} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
 
-        <section className="card stack">
-          <h2>Contatos por situação</h2>
-          <div className="bars">
+        <Card>
+          <CardHeader title="Contatos por situação" />
+          <div className="flex flex-col p-3 pt-2">
             {CONTACT_STATUS.map((k) => (
               <Link
                 key={k}
                 href={`/contatos?status=${k}`}
-                className="r"
-                style={{ color: "inherit", textDecoration: "none" }}
+                className="flex flex-col gap-1.5 rounded-lg px-2 py-2 transition-colors hover:bg-muted/60"
               >
-                <span>{STATUS_LABEL[k]}</span>
-                <span className="t">
-                  <i style={{ width: `${(st[k] / max) * 100}%` }} />
+                <span className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span>{STATUS_LABEL[k]}</span>
+                  <span className="font-semibold tabular-nums">{st[k]}</span>
                 </span>
-                <span className="mono" style={{ textAlign: "right" }}>
-                  {st[k]}
-                </span>
+                <Progress value={share(st[k])} barClassName={TONE_FILL[STATUS_TONE[k]]} />
               </Link>
             ))}
           </div>
-        </section>
+        </Card>
       </div>
-
-      <section className="card flush">
-        <div className="card-h">
-          <h2>Horários de hoje</h2>
-          <Link href="/agenda" className="btn ghost sm">
-            Abrir agenda
-          </Link>
-        </div>
-        {todayAppts.length === 0 ? (
-          <p className="mut" style={{ padding: 20 }}>
-            Nenhum horário marcado para hoje.
-          </p>
-        ) : (
-          <div>
-            {todayAppts.map((a) => (
-              <Link key={a.id} href={`/contatos/${a.contact.id}`} className="li">
-                <span className="mono" style={{ width: 48, fontWeight: 500 }}>
-                  {timeOf(a.starts_at)}
-                </span>
-                <span className="grow" style={{ display: "flex", flexDirection: "column" }}>
-                  <span className="ell" style={{ fontWeight: 600 }}>
-                    {a.contact.name}
-                  </span>
-                  <span className="mut small">{APPT_KIND_LABEL[a.kind]}</span>
-                </span>
-                <span className={`badge ${APPT_STATUS_TONE[a.status]}`}>{APPT_STATUS_LABEL[a.status]}</span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
     </>
   );
 }

@@ -33,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       sections={sections}
       user={s.fullName}
       subtitle={ROLE_LABEL[s.role]}
+      search
       badge={s.org.plan === "start" ? "Plano Start" : "Plano Professional"}
     >
       {children}
