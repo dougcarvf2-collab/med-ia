@@ -4,7 +4,11 @@ import { requireOrgSession } from "@/core/auth/session";
 import { listBoard } from "@/modules/crm/queries";
 import { BOARD_LIMIT, CONTACT_SOURCE, SOURCE_LABEL, boardFilters, type BoardFilters } from "@/modules/crm/schema";
 import { Board } from "@/modules/crm/ui/board";
+import { TagDot } from "@/shared/ui/badge";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
+import { NativeSelect, SearchInput } from "@/shared/ui/input";
+import { FilterChips, PageHeader, Segmented } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Quadro de contatos" };
 
@@ -29,81 +33,73 @@ export default async function BoardPage({ searchParams }: { searchParams: SP }) 
 
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>Contatos</h1>
-          <p className="mut">
-            {cards.length} {cards.length === 1 ? "contato" : "contatos"} no quadro
-            {truncated ? ` (os ${BOARD_LIMIT} mais recentes; use os filtros)` : ""}
-          </p>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <nav className="seg" aria-label="Visualização">
-            <Link href="/contatos">Lista</Link>
-            <Link href="/contatos/quadro" aria-current="page">
-              Quadro
-            </Link>
-          </nav>
-          <Link href="/contatos/novo" className="btn primary">
-            <Icon name="plus" /> Novo contato
-          </Link>
-        </div>
-      </div>
-
-      <nav className="chips" aria-label="Filtrar por etiqueta">
-        <Link href={hrefFor({ ...f, tag: undefined })} className="chip" aria-current={!f.tag}>
-          Todas as etiquetas
+      <PageHeader
+        title="Contatos"
+        description={`${cards.length} ${cards.length === 1 ? "contato" : "contatos"} no quadro${
+          truncated ? ` (os ${BOARD_LIMIT} mais recentes; use os filtros)` : ""
+        }`}
+      >
+        <Segmented
+          label="Visualização"
+          items={[
+            { href: "/contatos", label: "Lista", active: false },
+            { href: "/contatos/quadro", label: "Quadro", active: true },
+          ]}
+        />
+        <Link href="/contatos/novo" className={buttonVariants()}>
+          <Icon name="plus" /> Novo contato
         </Link>
-        {tags.map((t) => (
-          <Link
-            key={t.id}
-            href={hrefFor({ ...f, tag: t.id })}
-            className="chip"
-            aria-current={f.tag === t.id}
-            data-c={t.color}
-          >
-            <span className="dot" data-c={t.color} aria-hidden="true" />
-            {t.name}
-          </Link>
-        ))}
-      </nav>
+      </PageHeader>
 
-      <form className="card toolbar" role="search">
-        {f.tag && <input type="hidden" name="tag" value={f.tag} />}
-        <label className="field">
-          <span className="hide-sm">Buscar</span>
-          <span className="search">
-            <Icon name="search" size={16} />
-            <input
-              name="q"
-              defaultValue={f.q}
-              placeholder="Nome ou telefone"
-              aria-label="Buscar por nome ou telefone"
-            />
-          </span>
-        </label>
-        <label className="field">
-          <span className="hide-sm">Origem</span>
-          <select name="origem" defaultValue={f.source ?? ""} aria-label="Origem">
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+        <FilterChips
+          label="Filtrar por etiqueta"
+          items={[
+            { href: hrefFor({ ...f, tag: undefined }), label: "Todas as etiquetas", active: !f.tag },
+            ...tags.map((t) => ({
+              href: hrefFor({ ...f, tag: t.id }),
+              active: f.tag === t.id,
+              label: (
+                <>
+                  <TagDot color={t.color} />
+                  {t.name}
+                </>
+              ),
+            })),
+          ]}
+        />
+        <form
+          className="grid shrink-0 gap-2 sm:grid-cols-[minmax(0,240px)_190px_auto]"
+          role="search"
+          aria-label="Filtrar quadro"
+        >
+          {f.tag && <input type="hidden" name="tag" value={f.tag} />}
+          <SearchInput
+            name="q"
+            defaultValue={f.q}
+            placeholder="Nome ou telefone"
+            aria-label="Buscar por nome ou telefone"
+          />
+          <NativeSelect name="origem" defaultValue={f.source ?? ""} aria-label="Origem">
             <option value="">Todas as origens</option>
             {CONTACT_SOURCE.map((k) => (
               <option key={k} value={k}>
                 {SOURCE_LABEL[k]}
               </option>
             ))}
-          </select>
-        </label>
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn" type="submit">
-            Filtrar
-          </button>
-          {filtered && (
-            <Link href="/contatos/quadro" className="btn ghost">
-              Limpar
-            </Link>
-          )}
-        </div>
-      </form>
+          </NativeSelect>
+          <div className="flex gap-2">
+            <Button variant="outline" type="submit">
+              Filtrar
+            </Button>
+            {filtered && (
+              <Link href="/contatos/quadro" className={buttonVariants({ variant: "ghost" })}>
+                Limpar
+              </Link>
+            )}
+          </div>
+        </form>
+      </div>
 
       <Board cards={cards} />
     </>

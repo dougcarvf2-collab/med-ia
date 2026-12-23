@@ -13,7 +13,7 @@ export function MessageList({ count, children }: { count: number; children: Reac
   return (
     <div
       ref={ref}
-      className="msgs"
+      className="flex flex-1 flex-col gap-2 overflow-y-auto p-4 sm:p-5"
       role="log"
       aria-live="polite"
       onScroll={(e) => {

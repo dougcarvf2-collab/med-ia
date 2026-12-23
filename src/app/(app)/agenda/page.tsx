@@ -7,6 +7,7 @@ import {
   APPT_KIND_LABEL,
   APPT_STATUS,
   APPT_STATUS_LABEL,
+  APPT_STATUS_TONE,
   addDays,
   dayLabel,
   dayOf,
@@ -15,9 +16,14 @@ import {
   today,
   weekStart,
 } from "@/modules/agenda/schema";
+import { Avatar } from "@/shared/ui/avatar";
+import { TONE_FILL, TONE_SOFT, type Tone } from "@/shared/ui/badge";
+import { buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
+import { cn } from "@/shared/ui/cn";
 import { AutoSubmitSelect } from "@/shared/ui/auto-submit";
 import { Icon } from "@/shared/ui/icons";
-import { initials } from "@/shared/ui/shell";
+import { EmptyState, PageHeader, Segmented, StatCard, StatGrid } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Agenda" };
 
@@ -52,92 +58,102 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
       ? `${dayLabel(from, { day: "numeric", month: "short" })} a ${dayLabel(addDays(from, 6), { day: "numeric", month: "short" })}`
       : dayLabel(day, { weekday: "long", day: "numeric", month: "long" });
 
+  const arrow = buttonVariants({ variant: "outline", size: "icon" });
+
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>Agenda</h1>
-          <p className="mut">
-            {title.charAt(0).toUpperCase() + title.slice(1)}
-            {day === now && view === "dia" ? " · hoje" : ""}
-          </p>
-        </div>
-        <Link href={`/agenda/novo?dia=${day}`} className="btn primary">
+      <PageHeader
+        title="Agenda"
+        description={`${title.charAt(0).toUpperCase() + title.slice(1)}${day === now && view === "dia" ? " · hoje" : ""}`}
+      >
+        <Link className={arrow} href={href(addDays(day, -step), view)} aria-label="Anterior">
+          <Icon name="left" />
+        </Link>
+        <Link className={buttonVariants({ variant: "outline" })} href={href(now, view)}>
+          Hoje
+        </Link>
+        <Link className={arrow} href={href(addDays(day, step), view)} aria-label="Próximo">
+          <Icon name="right" />
+        </Link>
+        <Segmented
+          label="Visualização"
+          items={[
+            { href: href(day, "dia"), label: "Dia", active: view === "dia" },
+            { href: href(day, "semana"), label: "Semana", active: view === "semana" },
+          ]}
+        />
+        <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
           <Icon name="plus" /> Novo horário
         </Link>
-      </div>
+      </PageHeader>
 
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="row" style={{ gap: 8 }}>
-          <Link className="btn icon" href={href(addDays(day, -step), view)} aria-label="Anterior">
-            <Icon name="left" />
-          </Link>
-          <Link className="btn" href={href(now, view)}>
-            Hoje
-          </Link>
-          <Link className="btn icon" href={href(addDays(day, step), view)} aria-label="Próximo">
-            <Icon name="right" />
-          </Link>
-        </div>
-        <nav className="chips" aria-label="Visualização">
-          <Link href={href(day, "dia")} className="chip" aria-current={view === "dia"}>
-            Dia
-          </Link>
-          <Link href={href(day, "semana")} className="chip" aria-current={view === "semana"}>
-            Semana
-          </Link>
-        </nav>
-      </div>
-
-      <div className="kpis">
-        <div className="kpi">
-          <span className="k-top">Horários</span>
-          <b>{counts.total}</b>
-        </div>
-        <div className="kpi">
-          <span className="k-top">Confirmados</span>
-          <b>{counts.confirmado}</b>
-        </div>
-        <div className="kpi">
-          <span className="k-top">Aguardando confirmação</span>
-          <b>{counts.agendado}</b>
-        </div>
-        <div className="kpi">
-          <span className="k-top">Faltas</span>
-          <b>{counts.faltou}</b>
-        </div>
-      </div>
+      <StatGrid>
+        <StatCard label="Horários" value={counts.total} icon="cal" />
+        <StatCard label="Confirmados" value={counts.confirmado} icon="check" tone="ok" />
+        <StatCard label="Aguardando confirmação" value={counts.agendado} icon="alert" tone="wa" />
+        <StatCard label="Faltas" value={counts.faltou} icon="absent" tone="er" />
+      </StatGrid>
 
       {view === "dia" ? (
-        <section className="card flush">
+        <Card className="overflow-hidden">
           {items.length === 0 ? (
-            <Empty day={day} />
+            <EmptyState
+              icon="cal"
+              title="Nenhum horário neste dia"
+              action={
+                <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
+                  <Icon name="plus" /> Novo horário
+                </Link>
+              }
+            >
+              Marque um horário para um contato da clínica.
+            </EmptyState>
           ) : (
-            <ul className="appts">
+            <ul className="divide-y">
               {items.map((a) => (
                 <ApptRow key={a.id} a={a} />
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       ) : (
-        <div className="week">
+        <div className="grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs sm:grid-cols-2 lg:grid-cols-7">
           {Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((d) => {
             const list = items.filter((a) => dayOf(a.starts_at) === d);
+            const isToday = d === now;
             return (
-              <section key={d} className={d === now ? "card week-day today" : "card week-day"}>
-                <Link href={href(d, "dia")} className="week-h">
-                  <span style={{ textTransform: "capitalize" }}>{dayLabel(d, { weekday: "short" })}</span>
-                  <b className="mono">{dayLabel(d, { day: "2-digit" })}</b>
+              <section key={d} className="flex min-w-0 flex-col gap-2 bg-card p-2.5 lg:min-h-96">
+                <Link
+                  href={href(d, "dia")}
+                  className="flex items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-medium text-muted-foreground hover:bg-accent"
+                >
+                  <span className="capitalize">{dayLabel(d, { weekday: "short" }).replace(".", "")}</span>
+                  <span
+                    className={cn(
+                      "grid size-8 place-items-center rounded-full text-base font-semibold text-foreground tabular-nums",
+                      isToday && "bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {dayLabel(d, { day: "2-digit" })}
+                  </span>
                 </Link>
                 {list.length === 0 ? (
-                  <p className="small mut">Livre</p>
+                  <p className="px-1.5 text-xs text-muted-foreground">Livre</p>
                 ) : (
                   list.map((a) => (
-                    <Link key={a.id} href={`/contatos/${a.contact.id}`} className="week-item" data-s={a.status}>
-                      <span className="mono small">{timeOf(a.starts_at)}</span>
-                      <span className="ell">{a.contact.name}</span>
-                      <span className="small mut ell">{APPT_KIND_LABEL[a.kind]}</span>
+                    <Link
+                      key={a.id}
+                      href={`/contatos/${a.contact.id}`}
+                      title={APPT_STATUS_LABEL[a.status]}
+                      className={cn(
+                        "flex min-w-0 flex-col rounded-lg px-2.5 py-1.5 text-[13px] leading-4.5 transition-shadow hover:shadow-md",
+                        TONE_SOFT[APPT_STATUS_TONE[a.status] as Tone],
+                        a.status === "cancelado" && "line-through opacity-70",
+                      )}
+                    >
+                      <span className="text-xs font-semibold tabular-nums">{timeOf(a.starts_at)}</span>
+                      <span className="truncate font-medium text-foreground">{a.contact.name}</span>
+                      <span className="truncate text-xs">{APPT_KIND_LABEL[a.kind]}</span>
                     </Link>
                   ))
                 )}
@@ -151,18 +167,24 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
 }
 
 function ApptRow({ a }: { a: Appointment }) {
+  const tone = APPT_STATUS_TONE[a.status] as Tone;
+  const canceled = a.status === "cancelado";
   return (
-    <li className="appt" data-s={a.status}>
-      <div className="appt-time mono">
-        {timeOf(a.starts_at)}
-        <span className="small mut">{a.duration_min} min</span>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
+      <div className="flex w-14 shrink-0 flex-col tabular-nums">
+        <span className="text-base font-semibold">{timeOf(a.starts_at)}</span>
+        <span className="text-xs text-muted-foreground">{a.duration_min} min</span>
       </div>
-      <span className="av sm">{initials(a.contact.name)}</span>
-      <div className="grow" style={{ minWidth: 0 }}>
-        <Link href={`/contatos/${a.contact.id}`} className="appt-name ell">
+      <span className={cn("h-10 w-1 shrink-0 rounded-full", TONE_FILL[tone])} aria-hidden="true" />
+      <Avatar name={a.contact.name} className="max-sm:hidden" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Link
+          href={`/contatos/${a.contact.id}`}
+          className={cn("truncate font-medium hover:text-primary", canceled && "text-muted-foreground line-through")}
+        >
           {a.contact.name}
         </Link>
-        <span className="small mut">
+        <span className="text-[13px] text-muted-foreground">
           {APPT_KIND_LABEL[a.kind]}
           {a.professional ? ` · ${a.professional}` : ""}
           {a.notes ? ` · ${a.notes}` : ""}
@@ -175,23 +197,9 @@ function ApptRow({ a }: { a: Appointment }) {
         value={a.status}
         options={STATUS_OPTIONS}
         label={`Situação do horário de ${a.contact.name}`}
-        className="appt-status"
+        className="w-full shrink-0 sm:w-56"
+        selectClassName={cn("h-9 border-transparent font-medium shadow-none", TONE_SOFT[tone])}
       />
     </li>
-  );
-}
-
-function Empty({ day }: { day: string }) {
-  return (
-    <div className="empty">
-      <span className="ico">
-        <Icon name="cal" size={26} />
-      </span>
-      <h2>Nenhum horário neste dia</h2>
-      <p className="mut">Marque um horário para um contato da clínica.</p>
-      <Link href={`/agenda/novo?dia=${day}`} className="btn primary" style={{ marginTop: 8 }}>
-        <Icon name="plus" /> Novo horário
-      </Link>
-    </div>
   );
 }

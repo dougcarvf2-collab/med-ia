@@ -1,15 +1,13 @@
-import { logout } from "@/core/auth/actions";
+import { Building2 } from "lucide-react";
 import { Icon, type IconName } from "./icons";
+import { SearchInput } from "./input";
+import { Logo } from "./logo";
 import { NavLink } from "./nav-link";
 import { ShellFrame } from "./shell-frame";
+import { UserMenu } from "./user-menu";
 
 export type NavItem = { href: string; label: string; icon: IconName };
 export type NavSection = { label?: string; items: NavItem[]; soon?: { label: string; icon: IconName }[] };
-
-export function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
 
 export function Shell({
   title,
@@ -17,6 +15,7 @@ export function Shell({
   user,
   subtitle,
   badge,
+  search = false,
   children,
 }: {
   title: string;
@@ -24,61 +23,65 @@ export function Shell({
   user: string;
   subtitle?: string;
   badge?: string;
+  /** Busca de contatos no topo (só nas telas da clínica). */
+  search?: boolean;
   children: React.ReactNode;
 }) {
   const sidebar = (
     <>
-      <div className="logo">
-        <i>{initials(title).slice(0, 1)}</i>
-        <span className="ell">{title}</span>
+      <Logo className="px-2 pb-4 text-sidebar-strong" markClassName="bg-sidebar-primary text-[#0a2f33]" />
+      <div className="mb-3 flex items-center gap-3 rounded-lg border border-sidebar-border px-3 py-2.5">
+        <Building2 className="size-4.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <span className="flex min-w-0 flex-col leading-4">
+          <span className="truncate text-[13px] font-semibold text-sidebar-strong">{title}</span>
+          {badge && <span className="truncate text-xs">{badge}</span>}
+        </span>
       </div>
-      <nav aria-label="Menu principal" style={{ display: "contents" }}>
+      <nav aria-label="Menu principal" className="flex flex-col gap-1">
         {sections.map((s, i) => (
-          <div key={i} style={{ display: "contents" }}>
-            {s.label && <div className="sep">{s.label}</div>}
+          <div key={i} className="flex flex-col gap-1">
+            {s.label && <div className="px-3 pt-4 pb-1 text-xs font-medium opacity-80">{s.label}</div>}
             {s.items.map((it) => (
               <NavLink key={it.href} href={it.href} icon={it.icon}>
                 {it.label}
               </NavLink>
             ))}
             {s.soon?.map((it) => (
-              <span key={it.label} className="nav soon" aria-disabled="true" title="Chega nas próximas etapas">
+              <span
+                key={it.label}
+                className="flex min-h-10 items-center gap-3 px-3 font-medium opacity-60"
+                aria-disabled="true"
+                title="Chega nas próximas etapas"
+              >
                 <Icon name={it.icon} />
                 <span>{it.label}</span>
-                <span className="soon-t">Em breve</span>
+                <span className="ml-auto rounded-full border border-sidebar-border px-2 text-[11px] leading-4.5">
+                  Em breve
+                </span>
               </span>
             ))}
           </div>
         ))}
       </nav>
-      <div style={{ flex: 1 }} />
-      <div className="me">
-        <span className="av sm">{initials(user)}</span>
-        <span className="who">
-          <span className="ell" style={{ fontWeight: 600, fontSize: 13 }}>
-            {user}
-          </span>
-          {subtitle && <span className="mut small ell">{subtitle}</span>}
-        </span>
-        <form action={logout}>
-          <button className="btn ghost icon sm" type="submit" aria-label="Sair" title="Sair" style={{ width: 32 }}>
-            <Icon name="out" size={16} />
-          </button>
-        </form>
-      </div>
     </>
   );
 
   const top = (
     <>
-      <span className="ell" style={{ fontWeight: 600 }}>
-        {title}
-      </span>
-      {badge && <span className="badge br plain">{badge}</span>}
-      <span className="grow" />
-      <span className="av sm" title={user}>
-        {initials(user)}
-      </span>
+      {search ? (
+        <form action="/contatos" role="search" className="w-full max-w-sm">
+          <SearchInput
+            name="q"
+            placeholder="Buscar contato"
+            aria-label="Buscar contato por nome ou telefone"
+            className="border-transparent bg-muted shadow-none"
+          />
+        </form>
+      ) : (
+        <span className="truncate font-semibold">{title}</span>
+      )}
+      <span className="flex-1" />
+      <UserMenu name={user} subtitle={subtitle} />
     </>
   );
 

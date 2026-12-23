@@ -2,7 +2,11 @@
 
 import { useActionState, type ReactNode } from "react";
 import type { FormState } from "@/core/auth/actions";
+import { Alert } from "./alert";
+import { Button } from "./button";
+import { cn } from "./cn";
 import { CopyLink } from "./copy-link";
+import { FormField, Input } from "./input";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -14,6 +18,7 @@ export function Form({
   className,
   variant = "primary",
   size,
+  submitClassName,
 }: {
   action: Action;
   submit: string;
@@ -22,29 +27,32 @@ export function Form({
   /** Um botão primário por área: formulários secundários usam "secondary". */
   variant?: "primary" | "secondary";
   size?: "sm";
+  submitClassName?: string;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   return (
-    <form action={run} className={className ?? "stack"} noValidate>
+    <form action={run} className={className ?? "flex flex-col gap-4"} noValidate>
       {children}
       {state?.error && (
-        <p role="alert" className="msg err">
+        <Alert role="alert" tone="err">
           {state.error}
-        </p>
+        </Alert>
       )}
       {state?.ok && (
-        <p role="status" className="msg ok">
+        <Alert role="status" tone="ok">
           {state.ok}
-        </p>
+        </Alert>
       )}
       {state?.link && <CopyLink href={state.link} />}
-      <button
-        className={["btn", variant === "primary" && "primary", size].filter(Boolean).join(" ")}
+      <Button
         type="submit"
         disabled={pending}
+        variant={variant === "primary" ? "default" : "outline"}
+        size={size}
+        className={cn("self-start", submitClassName)}
       >
         {pending ? "Aguarde…" : submit}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -65,15 +73,14 @@ export function Field({
   placeholder?: string;
 }) {
   return (
-    <label className="field">
-      {label}
-      <input
+    <FormField label={label}>
+      <Input
         name={name}
         type={type}
         autoComplete={autoComplete}
         defaultValue={defaultValue}
         placeholder={placeholder}
       />
-    </label>
+    </FormField>
   );
 }

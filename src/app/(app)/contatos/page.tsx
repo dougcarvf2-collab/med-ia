@@ -11,8 +11,14 @@ import {
   type ListFilters,
 } from "@/modules/crm/schema";
 import { StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { Avatar } from "@/shared/ui/avatar";
+import { TagBadge } from "@/shared/ui/badge";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
-import { initials } from "@/shared/ui/shell";
+import { NativeSelect, SearchInput } from "@/shared/ui/input";
+import { EmptyState, FilterChips, PageHeader, Pager, Segmented } from "@/shared/ui/page-parts";
+import { Table, Td, Th, Tr } from "@/shared/ui/table";
 
 export const metadata: Metadata = { title: "Contatos" };
 
@@ -44,75 +50,64 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
 
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>Contatos</h1>
-          <p className="mut">
-            {total} {total === 1 ? "contato" : "contatos"}
-            {filtered ? " encontrados" : " cadastrados"}
-          </p>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <nav className="seg" aria-label="Visualização">
-            <Link href="/contatos" aria-current="page">
-              Lista
-            </Link>
-            <Link href="/contatos/quadro">Quadro</Link>
-          </nav>
-          <Link href="/contatos/novo" className="btn primary">
-            <Icon name="plus" /> Novo contato
-          </Link>
-        </div>
-      </div>
-
-      <nav className="chips" aria-label="Filtrar por situação">
-        <Link href={hrefFor({ q: f.q, tag: f.tag })} className="chip" aria-current={!f.status}>
-          Todos <b>{st.total}</b>
+      <PageHeader
+        title="Contatos"
+        description={`${total} ${total === 1 ? "contato" : "contatos"} ${
+          filtered ? (total === 1 ? "encontrado" : "encontrados") : total === 1 ? "cadastrado" : "cadastrados"
+        }`}
+      >
+        <Segmented
+          label="Visualização"
+          items={[
+            { href: "/contatos", label: "Lista", active: true },
+            { href: "/contatos/quadro", label: "Quadro", active: false },
+          ]}
+        />
+        <Link href="/contatos/novo" className={buttonVariants()}>
+          <Icon name="plus" /> Novo contato
         </Link>
-        {CONTACT_STATUS.map((k) => (
-          <Link
-            key={k}
-            href={hrefFor({ q: f.q, tag: f.tag, status: k })}
-            className="chip"
-            aria-current={f.status === k}
-          >
-            {STATUS_LABEL[k]} <b>{st[k]}</b>
-          </Link>
-        ))}
-      </nav>
+      </PageHeader>
 
-      <section className="card flush">
-        <form className="toolbar" role="search">
+      <FilterChips
+        label="Filtrar por situação"
+        items={[
+          { href: hrefFor({ q: f.q, tag: f.tag }), label: "Todos", active: !f.status, count: st.total },
+          ...CONTACT_STATUS.map((k) => ({
+            href: hrefFor({ q: f.q, tag: f.tag, status: k }),
+            label: STATUS_LABEL[k],
+            active: f.status === k,
+            count: st[k],
+          })),
+        ]}
+      />
+
+      <Card className="overflow-hidden">
+        <form
+          className="grid gap-3 border-b p-4 sm:grid-cols-[minmax(0,1fr)_220px_auto]"
+          role="search"
+          aria-label="Filtrar contatos"
+        >
           {f.status && <input type="hidden" name="status" value={f.status} />}
-          <label className="field">
-            <span className="hide-sm">Buscar</span>
-            <span className="search">
-              <Icon name="search" size={16} />
-              <input
-                name="q"
-                defaultValue={f.q}
-                placeholder="Nome ou telefone"
-                aria-label="Buscar por nome ou telefone"
-              />
-            </span>
-          </label>
-          <label className="field">
-            <span className="hide-sm">Etiqueta</span>
-            <select name="tag" defaultValue={f.tag ?? ""} aria-label="Etiqueta">
-              <option value="">Todas as etiquetas</option>
-              {tags.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn" type="submit">
+          <SearchInput
+            name="q"
+            defaultValue={f.q}
+            placeholder="Nome ou telefone"
+            aria-label="Buscar por nome ou telefone"
+          />
+          <NativeSelect name="tag" defaultValue={f.tag ?? ""} aria-label="Etiqueta">
+            <option value="">Todas as etiquetas</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <div className="flex gap-2">
+            <Button variant="outline" type="submit">
               Filtrar
-            </button>
+            </Button>
             {filtered && (
-              <Link href="/contatos" className="btn ghost">
+              <Link href="/contatos" className={buttonVariants({ variant: "ghost" })}>
                 Limpar
               </Link>
             )}
@@ -120,95 +115,74 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
         </form>
 
         {rows.length === 0 ? (
-          <div className="empty" style={{ borderTop: "1px solid var(--bd)" }}>
-            <span className="ico">
-              <Icon name={filtered ? "search" : "users"} size={26} />
-            </span>
-            <h2>{filtered ? "Nenhum contato encontrado" : "Nenhum contato ainda"}</h2>
-            <p className="mut" style={{ maxWidth: 420 }}>
-              {filtered
-                ? "Tente outro nome ou telefone, ou limpe os filtros."
-                : "Cadastre o primeiro contato. Quando o WhatsApp estiver conectado, quem escrever para a clínica entra aqui sozinho."}
-            </p>
-            {!filtered && (
-              <Link href="/contatos/novo" className="btn primary" style={{ marginTop: 8 }}>
-                <Icon name="plus" /> Cadastrar contato
-              </Link>
-            )}
-          </div>
+          <EmptyState
+            icon={filtered ? "search" : "users"}
+            title={filtered ? "Nenhum contato encontrado" : "Nenhum contato ainda"}
+            action={
+              !filtered && (
+                <Link href="/contatos/novo" className={buttonVariants()}>
+                  <Icon name="plus" /> Cadastrar contato
+                </Link>
+              )
+            }
+          >
+            {filtered
+              ? "Tente outro nome ou telefone, ou limpe os filtros."
+              : "Cadastre o primeiro contato. Quando o WhatsApp estiver conectado, quem escrever para a clínica entra aqui sozinho."}
+          </EmptyState>
         ) : (
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Nome</th>
-                  <th className="hide-sm">Telefone</th>
-                  <th>Situação</th>
-                  <th className="hide-sm">Etiquetas</th>
-                  <th className="hide-sm">Cadastro</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c) => (
-                  <tr key={c.id} className="link">
-                    <td>
-                      <div className="who-cell">
-                        <span className="av sm">{initials(c.name)}</span>
-                        <span style={{ display: "flex", flexDirection: "column" }}>
-                          <Link href={`/contatos/${c.id}`} className="rowlink ell">
-                            {c.name}
-                          </Link>
-                          <span className="mut small show-sm">{formatPhone(c.phone)}</span>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Nome</Th>
+                <Th className="hidden md:table-cell">Telefone</Th>
+                <Th>Situação</Th>
+                <Th className="hidden md:table-cell">Etiquetas</Th>
+                <Th className="hidden lg:table-cell">Cadastro</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <Tr key={c.id} className="relative">
+                  <Td>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={c.name} size="sm" />
+                      <span className="flex min-w-0 flex-col">
+                        <Link
+                          href={`/contatos/${c.id}`}
+                          className="font-medium after:absolute after:inset-0 hover:text-primary"
+                        >
+                          {c.name}
+                        </Link>
+                        <span className="text-xs text-muted-foreground tabular-nums md:hidden">
+                          {formatPhone(c.phone)}
                         </span>
-                      </div>
-                    </td>
-                    <td className="hide-sm mono" style={{ whiteSpace: "nowrap", fontSize: 13 }}>
-                      {formatPhone(c.phone)}
-                    </td>
-                    <td>
-                      <StatusBadge status={c.status} />
-                    </td>
-                    <td className="hide-sm">
-                      <div className="row" style={{ gap: 4 }}>
-                        {c.tags.map((t) => (
-                          <span key={t.id} className="tag" data-c={t.color}>
-                            {t.name}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="hide-sm mut" style={{ whiteSpace: "nowrap" }}>
-                      {new Date(c.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                  </Td>
+                  <Td className="hidden whitespace-nowrap tabular-nums md:table-cell">{formatPhone(c.phone)}</Td>
+                  <Td>
+                    <StatusBadge status={c.status} />
+                  </Td>
+                  <Td className="hidden md:table-cell">
+                    <div className="flex flex-wrap gap-1">
+                      {c.tags.map((t) => (
+                        <TagBadge key={t.id} color={t.color}>
+                          {t.name}
+                        </TagBadge>
+                      ))}
+                    </div>
+                  </Td>
+                  <Td className="hidden whitespace-nowrap text-muted-foreground tabular-nums lg:table-cell">
+                    {new Date(c.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
         )}
-      </section>
-
-      {pages > 1 && (
-        <nav className="pager" aria-label="Páginas">
-          {f.page > 1 ? (
-            <Link className="btn sm" href={hrefFor({ ...f, page: f.page - 1 })}>
-              <Icon name="left" size={16} /> Anterior
-            </Link>
-          ) : (
-            <span />
-          )}
-          <span className="mut">
-            Página {f.page} de {pages}
-          </span>
-          {f.page < pages ? (
-            <Link className="btn sm" href={hrefFor({ ...f, page: f.page + 1 })}>
-              Próxima <Icon name="right" size={16} />
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )}
+        <Pager page={f.page} pages={pages} href={(page) => hrefFor({ ...f, page })} />
+      </Card>
     </>
   );
 }

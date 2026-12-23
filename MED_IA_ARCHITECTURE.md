@@ -25,7 +25,7 @@ src/
     automacoes/         modelos de fluxo, gatilhos, execuções
     ai-engine/          agentes, instruções, execuções, consumo (só se a IA entrar no MVP)
   shared/
-    ui/                 componentes do Design System
+    ui/                 componentes do Design System (Tailwind CSS 4, padrão shadcn/ui)
     lib/                utilitários sem regra de negócio
   infrastructure/       acesso a banco, Supabase, storage, logs, fila, config
 ```
