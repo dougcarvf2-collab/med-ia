@@ -135,3 +135,15 @@ Pedido do dono do produto: "aplique um tema usando algum framework como material
 - **Testes executados:** typecheck, 50 testes unitários e next build; comparação automática de 23 telas antes e depois (campos, botões e links iguais, fora as mudanças de uso acima); cliques no Chromium (mover e arrastar no quadro, situação na agenda, busca, resposta rápida, sair, menu no celular). Tudo com um Supabase simulado e dados fictícios.
 - **NÃO executados:** Supabase real, Safari e Firefox.
 - **Pendente:** aprovação visual do dono do produto; o popup da extensão do Chrome continua com o visual anterior.
+
+## 2026-12-23 — Página inicial nova e logo
+Pedido do dono do produto: refazer só a página antes do login, com imagens, animações, logo e provas sociais. Nome confirmado: MED.IA.
+- **Análise da página anterior:** nenhuma imagem do sistema, tudo em blocos iguais, sem movimento, sem marca própria; Agenda aparecia como "Em breve", embora já exista.
+- **Criados:** src/app/_home/ (textos, cena da abertura, telas do sistema, depoimentos, animações, logo) e public/marca/ (logo em SVG para fundo claro, fundo escuro e símbolo).
+- **Alterados:** src/app/page.tsx; globals.css (só o token da fonte de títulos, usada apenas nesta página).
+- **Imagens:** capturas do próprio sistema com contatos fictícios.
+- **Depoimentos:** seção pronta em src/app/_home/content.ts (`TESTIMONIALS`), oculta enquanto não houver depoimentos reais e autorizados.
+- **Preservado:** entrada por link de convite, botão comercial opcional, login e telas internas (que continuam com o símbolo anterior).
+- **Testes executados:** typecheck, 50 testes unitários e next build; página no Chromium em computador, tablet, celular, modo escuro, movimento reduzido e sem JavaScript.
+- **NÃO executados:** Safari e Firefox.
+- **Pendente (dono do produto):** depoimentos reais com autorização; aprovação da logo.
