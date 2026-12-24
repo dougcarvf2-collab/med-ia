@@ -8,9 +8,11 @@ import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { requireOrgSession } from "@/core/auth/session";
 import { audit } from "@/core/audit";
 import type { FormState } from "@/core/auth/actions";
-import { readCampaignForm } from "./schema";
-import { channelReady, processCampaign } from "./runner";
+import { audienceOf, readCampaignForm } from "./schema";
+import { audienceSize, channelReady, processCampaign } from "./runner";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
+import { daytime } from "@/modules/whatsapp/web";
 
 const uuid = z.string().uuid();
 
@@ -20,6 +22,12 @@ export async function createCampaign(_: FormState, form: FormData): Promise<Form
   const parsed = readCampaignForm(form, channel);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
+  const labelIds = v.audience.labelIds;
+  if (labelIds) {
+    const known = new Set((await listLabels(createAdminClient(), s.org.id)).map((l) => l.id));
+    if (!labelIds.every((id) => known.has(id)))
+      return { error: "As etiquetas do WhatsApp mudaram. Atualize a página e escolha de novo." };
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -33,6 +41,7 @@ export async function createCampaign(_: FormState, form: FormData): Promise<Form
       body_preview: v.bodyPreview,
       uses_name: v.usesName,
       audience: v.audience,
+      day_only: v.dayOnly,
       status: v.scheduledAt ? "agendada" : "rascunho",
       scheduled_at: v.scheduledAt,
       created_by: s.userId,
@@ -63,7 +72,7 @@ export async function startCampaign(_: FormState, form: FormData): Promise<FormS
   const supabase = await createClient();
   const { data: own } = await supabase
     .from("campaigns")
-    .select("channel")
+    .select("channel,audience,day_only")
     .eq("organization_id", s.org.id)
     .eq("id", id.data)
     .maybeSingle();
@@ -75,6 +84,9 @@ export async function startCampaign(_: FormState, form: FormData): Promise<FormS
           ? "Conecte o WhatsApp Web em Configurações antes de disparar."
           : "Esta campanha usa um modelo da Meta e precisa da API oficial conectada. Para enviar pelo WhatsApp Web, crie uma nova campanha.",
     };
+  }
+  if (audienceOf(own.audience).labelIds && !(await audienceSize(admin, s.org.id, audienceOf(own.audience)))) {
+    return { error: "Ninguém nessas etiquetas pode receber agora. Confira no celular ou crie outra campanha." };
   }
   const { data } = await supabase
     .from("campaigns")
@@ -97,7 +109,12 @@ export async function startCampaign(_: FormState, form: FormData): Promise<FormS
   revalidatePath("/campanhas");
   if (r.error) return { error: r.error };
   if (own.channel === "web" && r.remaining > 0) {
-    return { ok: `Envio iniciado para ${r.remaining}. Sai uma mensagem a cada 30 segundos com o WhatsApp Web aberto.` };
+    const waits = own.day_only && !daytime(new Date());
+    return {
+      ok: waits
+        ? `Tudo pronto para ${r.remaining}. O envio começa às 8h.`
+        : `Envio iniciado para ${r.remaining}. Sai uma mensagem a cada 30 a 60 segundos.`,
+    };
   }
   return { ok: r.remaining > 0 ? `Primeiro lote enviado. Faltam ${r.remaining}.` : "Campanha enviada." };
 }

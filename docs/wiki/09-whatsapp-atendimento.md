@@ -16,6 +16,7 @@
 - Mídia (foto, áudio, documento) aparece como aviso "[imagem recebido — abra no celular da clínica]". Download de mídia fica para depois do MVP.
 - Status das mensagens enviadas: Enviando → Enviada → Entregue → Lida (ou Falhou, com o motivo da Meta). Um status atrasado não desfaz um mais novo.
 - Transferência, conclusão e reabertura ficam registradas na conversa.
+- **Mensagem agendada** (relógio ao lado de Enviar, só pelo WhatsApp Web): dia e hora de Brasília, com editar e cancelar na própria conversa. Sai pelo servidor na hora marcada, mesmo que o paciente já tenha escrito. Com o WhatsApp desconectado, espera até 12 horas; depois aparece como não enviada.
 
 ## Segurança
 - O webhook só grava algo com **assinatura válida** (`X-Hub-Signature-256` com o segredo do app). Repetições da Meta são ignoradas.

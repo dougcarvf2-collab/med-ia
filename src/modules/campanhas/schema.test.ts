@@ -48,6 +48,19 @@ describe("campanhas", () => {
     expect(r.success && r.data.templateName).toBe(null);
     expect(readCampaignForm(form({ templateName: "" }), "cloud").success).toBe(false);
   });
+  it("etiquetas do WhatsApp só valem pelo WhatsApp Web", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const web = readCampaignForm(form({ labelIds: [id], dayOnly: "on" }), "web");
+    expect(web.success && web.data.audience).toEqual({ labelIds: [id] });
+    expect(web.success && web.data.dayOnly).toBe(true);
+    const cloud = readCampaignForm(form({ labelIds: [id] }), "cloud");
+    expect(cloud.success && cloud.data.audience).toEqual({});
+    // Etiqueta inválida não pode virar "todos os contatos".
+    expect(audienceOf({ labelIds: ["x"] }).labelIds).toEqual([]);
+  });
+  it("não cumprimenta pelo nome provisório", () => {
+    expect(renderBody("Olá, {{1}}!", "WhatsApp 1234", true)).toBe("Olá, tudo bem!");
+  });
   it("público vindo do banco é saneado", () => {
     expect(audienceOf({ statuses: ["paciente", "hack"], tagIds: ["x"] })).toEqual({
       statuses: ["paciente"],

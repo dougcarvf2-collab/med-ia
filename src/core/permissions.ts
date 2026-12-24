@@ -21,6 +21,7 @@ const PERMISSIONS = {
   "agenda:view": ["owner", "admin", "attendant"],
   "agenda:edit": ["owner", "admin", "attendant"],
   "campaigns:manage": ["owner", "admin"],
+  "ai:manage": ["owner", "admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

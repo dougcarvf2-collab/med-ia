@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import type { FormState } from "@/core/auth/actions";
 import { Alert } from "./alert";
 import { Button } from "./button";
 import { cn } from "./cn";
 import { CopyLink } from "./copy-link";
 import { FormField, Input } from "./input";
+import { keepValues } from "./keep-values";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -29,9 +30,17 @@ export function Form({
   size?: "sm";
   submitClassName?: string;
 }) {
-  const [state, run, pending] = useActionState(action, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  const sent = useRef<FormData | null>(null);
+  const [state, run, pending] = useActionState((prev: FormState, form: FormData) => {
+    sent.current = form;
+    return action(prev, form);
+  }, undefined);
+  useEffect(() => {
+    if (state?.error) keepValues(ref.current, sent.current);
+  }, [state]);
   return (
-    <form action={run} className={className ?? "flex flex-col gap-4"} noValidate>
+    <form ref={ref} action={run} className={className ?? "flex flex-col gap-4"} noValidate>
       {children}
       {state?.error && (
         <Alert role="alert" tone="err">

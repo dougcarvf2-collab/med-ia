@@ -6,7 +6,9 @@ import { Icon, type IconName } from "./icons";
 
 export function NavLink({ href, icon, children }: { href: string; icon: IconName; children: React.ReactNode }) {
   const path = usePathname();
-  const active = path === href || path.startsWith(href + "/");
+  // O Quadro fica dentro de /contatos, mas tem item próprio no menu.
+  const active =
+    path === href || (path.startsWith(href + "/") && !(href === "/contatos" && path === "/contatos/quadro"));
   return (
     <Link
       href={href}

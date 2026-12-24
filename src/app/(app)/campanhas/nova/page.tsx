@@ -6,6 +6,7 @@ import { createCampaign } from "@/modules/campanhas/actions";
 import { today } from "@/modules/agenda/schema";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { TagDot } from "@/shared/ui/badge";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { Form } from "@/shared/ui/form";
@@ -19,9 +20,11 @@ export default async function NewCampaignPage() {
   const s = await requireOrgSession("campaigns:manage");
   const [tags, wa] = await Promise.all([listTags(s.org.id), whatsappChannel(createAdminClient(), s.org.id)]);
   const web = wa.channel === "web";
+  // Com o número conectado pelo servidor, o público vem das etiquetas do celular, não das do MED.IA.
+  const labels = web && wa.web?.mode === "servidor" ? await listLabels(createAdminClient(), s.org.id) : null;
   const tips = [
     web
-      ? "Pelo WhatsApp Web sai uma mensagem a cada 30 segundos, até 200 por dia, com o navegador aberto. O WhatsApp proíbe envio em massa por esse caminho e pode bloquear o número: use listas pequenas."
+      ? `Sai uma mensagem a cada 30 a 60 segundos, até 200 por dia${labels ? "" : ", com o Chrome da extensão aberto"}. O WhatsApp proíbe envio em massa por esse caminho e pode bloquear o número: use listas pequenas.`
       : "Crie e aprove o modelo no WhatsApp Manager da Meta. Fora da janela de 24h, o WhatsApp só aceita modelos aprovados.",
     "Envie só para quem autorizou receber mensagens da clínica (LGPD e regras da Meta).",
     "Assuntos administrativos: retorno, confirmação, avisos. Nunca orientação clínica.",
@@ -93,7 +96,43 @@ export default async function NewCampaignPage() {
                     </label>
                   ))}
                 </div>
-                {tags.length > 0 && (
+                {labels && (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      E que tenham, no WhatsApp do celular, alguma destas etiquetas ou listas:
+                    </p>
+                    {labels.length === 0 ? (
+                      <p className="text-[13px]">
+                        Nenhuma etiqueta encontrada no WhatsApp. Crie no celular, espere um minuto e atualize esta página.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {labels.map((l) => (
+                          <label
+                            key={l.id}
+                            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border bg-card px-3 text-[13px] font-medium transition-colors hover:bg-accent has-checked:border-primary has-checked:bg-brand-soft has-checked:text-primary"
+                          >
+                            <input
+                              type="checkbox"
+                              className="size-4 shrink-0 accent-primary"
+                              name="labelIds"
+                              value={l.id}
+                            />
+                            {l.name}
+                            <span className="text-muted-foreground tabular-nums">{l.people}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {labels.some((l) => l.unresolved > 0) && (
+                      <p className="text-xs text-muted-foreground">
+                        Conversas etiquetadas em que o WhatsApp ainda não informou o telefone:{" "}
+                        {labels.reduce((n, l) => n + l.unresolved, 0)}. Ficam de fora até a pessoa mandar mensagem.
+                      </p>
+                    )}
+                  </>
+                )}
+                {!labels && tags.length > 0 && (
                   <>
                     <p className="text-xs text-muted-foreground">E que tenham alguma destas etiquetas:</p>
                     <div className="flex flex-wrap gap-2">
@@ -126,6 +165,12 @@ export default async function NewCampaignPage() {
                     <Input name="scheduleTime" type="time" step={300} />
                   </FormField>
                 </div>
+                {web && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" className="size-4 shrink-0 accent-primary" name="dayOnly" defaultChecked />{" "}
+                    Enviar só das 8h às 20h
+                  </label>
+                )}
                 <p className="text-xs text-muted-foreground">
                   Sem data, a campanha fica como rascunho e você dispara quando quiser.
                 </p>

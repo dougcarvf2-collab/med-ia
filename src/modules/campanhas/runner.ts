@@ -2,14 +2,57 @@ import "server-only";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { sendTemplate } from "@/modules/whatsapp/client";
-import { CAMPAIGN_DAILY_LIMIT, CAMPAIGN_INTERVAL_MS } from "@/modules/whatsapp/web";
+import { peopleInLabels } from "@/modules/whatsapp/labels";
+import { CAMPAIGN_DAILY_LIMIT, CAMPAIGN_INTERVAL_MS, CAMPAIGN_JITTER_MS, daytime } from "@/modules/whatsapp/web";
 import { BATCH_SIZE, audienceOf, firstName, renderBody, type Audience } from "./schema";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-/** IDs dos contatos do público (sem quem pediu para não receber). Usado no envio e na estimativa. */
+/** Sem ninguém para receber agora (noite ou teto diário): olha de novo depois deste tempo. */
+const CAMPAIGN_PAUSE_MS = 120_000;
+
+/** Público por etiqueta do WhatsApp: contatos que recebem e quem ainda falta cadastrar. */
+async function labelAudience(db: Admin, orgId: string, a: Audience) {
+  const { contacts, missing } = await peopleInLabels(db, orgId, a.labelIds ?? []);
+  const any = !a.statuses?.length;
+  return {
+    ids: contacts
+      .filter((c) => !c.opt_out && (any || (a.statuses as string[]).includes(c.status)))
+      .map((c) => c.id),
+    missing: any || a.statuses!.includes("novo") ? missing : [],
+  };
+}
+
+/** Quantos receberiam agora. Quem está etiquetado e ainda não é contato já conta. */
+export async function audienceSize(db: Admin, orgId: string, audience: Audience): Promise<number> {
+  const a = audienceOf(audience);
+  if (!a.labelIds) return (await audienceIds(db, orgId, a)).length;
+  const { ids, missing } = await labelAudience(db, orgId, a);
+  return ids.length + missing.length;
+}
+
+/** Cadastra quem está nas etiquetas escolhidas e ainda não é contato. */
+async function registerLabelPeople(db: Admin, orgId: string, a: Audience) {
+  const { missing } = await labelAudience(db, orgId, a);
+  for (let i = 0; i < missing.length; i += 500) {
+    const rows = missing.slice(i, i + 500).map(({ phone, name }) => ({
+      organization_id: orgId,
+      name: name && name.trim().length >= 2 ? name.trim() : `WhatsApp ${phone.slice(-4)}`,
+      phone,
+      source: "whatsapp",
+      created_by: null,
+    }));
+    const { error } = await db
+      .from("contacts")
+      .upsert(rows, { onConflict: "organization_id,phone", ignoreDuplicates: true });
+    if (error) throw new Error("label_contacts_failed");
+  }
+}
+
+/** IDs dos contatos do público (sem quem pediu para não receber). */
 export async function audienceIds(db: Admin, orgId: string, audience: Audience): Promise<string[]> {
   const a = audienceOf(audience);
+  if (a.labelIds) return (await labelAudience(db, orgId, a)).ids;
   const ids: string[] = [];
   for (let page = 0; page < 50; page++) {
     let q = db
@@ -31,7 +74,9 @@ export async function audienceIds(db: Admin, orgId: string, audience: Audience):
 
 /** Monta a lista de destinatários uma única vez (foto do público no início do envio). */
 async function snapshot(db: Admin, c: { id: string; organization_id: string; audience: unknown }) {
-  const ids = await audienceIds(db, c.organization_id, audienceOf(c.audience));
+  const audience = audienceOf(c.audience);
+  if (audience.labelIds) await registerLabelPeople(db, c.organization_id, audience);
+  const ids = await audienceIds(db, c.organization_id, audience);
   for (let i = 0; i < ids.length; i += 500) {
     const rows = ids.slice(i, i + 500).map((contact_id) => ({
       organization_id: c.organization_id,
@@ -163,20 +208,28 @@ export async function queueNextCampaignMessage(db: Admin, orgId: string) {
   const iso = new Date(now).toISOString();
   const { data: list, error: listError } = await db
     .from("campaigns")
-    .select("id,organization_id,status,body_preview,uses_name,audience,scheduled_at")
+    .select("id,organization_id,status,body_preview,uses_name,audience,scheduled_at,day_only")
     .eq("organization_id", orgId)
     .eq("channel", "web")
     .or(`status.eq.enviando,and(status.eq.agendada,scheduled_at.lte.${iso})`)
     .order("scheduled_at")
-    .limit(1);
+    .limit(20);
   if (listError) throw new Error("campaign_list_failed");
-  const c = list?.[0];
-  if (!c) return;
+  if (!list?.length) return;
+  const pause = () =>
+    db
+      .from("whatsapp_web_connections")
+      .update({ last_campaign_at: new Date(now + CAMPAIGN_PAUSE_MS - CAMPAIGN_INTERVAL_MS).toISOString() })
+      .eq("organization_id", orgId)
+      .lte("last_campaign_at", iso);
+  // De noite, uma campanha "só de dia" não segura a que pode sair.
+  const c = list.find((x) => !x.day_only || daytime(new Date(now)));
+  if (!c) return void (await pause());
 
   // Reserva a vez: duas trocas ao mesmo tempo não disparam duas mensagens.
   const { data: turn, error: turnError } = await db
     .from("whatsapp_web_connections")
-    .update({ last_campaign_at: iso })
+    .update({ last_campaign_at: new Date(now + Math.random() * CAMPAIGN_JITTER_MS).toISOString() })
     .eq("organization_id", orgId)
     .lte("last_campaign_at", new Date(now - CAMPAIGN_INTERVAL_MS).toISOString())
     .select("organization_id");
@@ -192,7 +245,7 @@ export async function queueNextCampaignMessage(db: Admin, orgId: string) {
     .eq("organization_id", orgId)
     .eq("messages.channel", "web")
     .gte("processed_at", new Date(now - 86_400_000).toISOString());
-  if ((today ?? 0) >= CAMPAIGN_DAILY_LIMIT) return;
+  if ((today ?? 0) >= CAMPAIGN_DAILY_LIMIT) return void (await pause());
 
   const { data: next } = await db
     .from("campaign_recipients")
