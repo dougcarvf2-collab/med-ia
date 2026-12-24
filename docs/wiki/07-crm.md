@@ -19,7 +19,7 @@ Telefone: aceita `(11) 99999-0000`, `11999990000` ou `+55 11 99999-0000`; é gua
 - **Histórico automático por gatilho:** cadastro, mudança de situação, campos alterados e etiquetas entram sozinhos em `contact_events`, com autor e data. Pelo cliente só se grava anotação (`kind = 'note'`). Ninguém altera nem apaga o histórico.
 - O cliente só atualiza as colunas editáveis; clínica, autor e datas não mudam.
 - Gatilhos recusam ligar etiqueta ou evento de uma clínica a contato de outra.
-- Exclusão de contato registra só o identificador em `audit_logs` (sem nome nem telefone).
+- Exclusão de contato registra só o identificador em `audit_logs` (sem nome nem telefone). Fica guardado um código do número (`removed_contacts`), para a agenda do celular não recriar a pessoa. Ela só volta se escrever de novo ou se a equipe recadastrar.
 
 ## Código
 - `src/modules/crm/schema.ts`: validação (zod), telefone, filtros.

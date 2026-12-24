@@ -26,6 +26,7 @@ describe("campanhas", () => {
     expect(isOptOutReply("  Não quero receber! ")).toBe(true);
     expect(isOptOutReply("Quero sair às 10h")).toBe(false);
     expect(isOptOutReply("ok")).toBe(false);
+    expect(isOptOutReply("Cancelar")).toBe(false); // é sobre a consulta
   });
   it("lê o formulário com público e agendamento", () => {
     const r = readCampaignForm(

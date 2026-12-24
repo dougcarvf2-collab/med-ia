@@ -47,7 +47,10 @@ export function renderBody(body: string, name: string, usesName: boolean): strin
   return usesName ? body.replaceAll("{{1}}", firstName(name) || "tudo bem") : body;
 }
 
-/** Respostas que significam "não quero mais receber". Comparação sem acento e sem pontuação. */
+/**
+ * Respostas que significam "não quero mais receber". Comparação sem acento e sem pontuação.
+ * "Cancelar" fica de fora: quase sempre é sobre a consulta.
+ */
 export function isOptOutReply(text: string): boolean {
   const t = text
     .normalize("NFD")
@@ -56,7 +59,7 @@ export function isOptOutReply(text: string): boolean {
     .replace(/[^a-z ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return ["sair", "parar", "pare", "cancelar", "descadastrar", "nao quero receber", "stop"].includes(t);
+  return ["sair", "parar", "pare", "descadastrar", "nao quero receber", "stop"].includes(t);
 }
 
 const uuid = z.string().uuid();

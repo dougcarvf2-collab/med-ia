@@ -1,5 +1,5 @@
 -- Teste da agenda do celular, das etiquetas ligadas ao contato e do admin master nas clínicas.
--- Rode depois das migrações 0001 a 0013. Termina em ROLLBACK. Falha = "FALHOU: ...".
+-- Rode depois das migrações 0001 a 0016. Termina em ROLLBACK. Falha = "FALHOU: ...".
 begin;
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@teste.local'),
@@ -45,6 +45,8 @@ begin
   perform public.replace_whatsapp_labels(a, '[{"id":"1","name":"Retorno","people":[{"phone":"558188887777","name":"Maria"},{"phone":"5581977776666","name":null}]},{"id":"2","name":"Outra","people":[]}]');
   if exists (select 1 from public.contacts where organization_id = a and phone = '5581977776666') then
     raise exception 'FALHOU: contato apagado voltou'; end if;
+  -- Daqui em diante ele vale como pessoa nunca cadastrada (o excluído é testado em correcoes.sql).
+  delete from public.removed_contacts where organization_id = a;
 
   perform public.import_whatsapp_contacts(a, '[{"phone":"558188886666","name":"Outro nome"},{"phone":"5581977776666","name":"Bia"},{"phone":"558177776666","name":"Bia 2"},{"phone":"5581999990000","name":"Eu"},{"phone":"14155550100","name":"John"}]');
   select count(*) into n from public.contacts where organization_id = a;
