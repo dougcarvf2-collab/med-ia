@@ -4,12 +4,14 @@ import { Fragment } from "react";
 import { requireOrgSession } from "@/core/auth/session";
 import { createClient } from "@/infrastructure/supabase/server";
 import { STOP_LABEL } from "@/modules/ai-engine/first-contact";
-import { stopAssistant } from "@/modules/ai-engine/actions";
+import { toggleAssistant } from "@/modules/ai-engine/actions";
+import { SuggestionBox } from "@/modules/ai-engine/suggestion-box";
 import { setConversationStatus, takeConversation } from "@/modules/atendimento/actions";
 import {
   PAGE,
   TABS,
   TAB_LABEL,
+  assistantMarks,
   getConversation,
   inboxCounts,
   listConversations,
@@ -52,6 +54,7 @@ function shortWhen(iso: string) {
   const day = d.toLocaleDateString("pt-BR", { timeZone: TZ });
   return day === today ? hour(iso) : d.toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" });
 }
+const MARK = { sugestao: "Sugestão pronta", atendendo: "Assistente atendendo", equipe: "Precisa da equipe" };
 const STATUS_TXT: Record<string, string> = {
   queued: "Enviando",
   sent: "Enviada",
@@ -77,8 +80,12 @@ function Bubble({ m, names }: { m: MessageRow; names: Map<string, string> }) {
         m.kind === "unsupported" && "italic",
       )}
     >
-      {out && m.ai && <div className="mb-0.5 text-xs font-semibold">Assistente virtual</div>}
-      {out && m.sender_id && <div className="mb-0.5 text-xs font-semibold">{names.get(m.sender_id) ?? "Equipe"}</div>}
+      {out && m.ai && (
+        <div className="mb-0.5 text-xs font-semibold">
+          Assistente virtual{m.sender_id && ` · enviada por ${names.get(m.sender_id) ?? "Equipe"}`}
+        </div>
+      )}
+      {out && !m.ai && m.sender_id && <div className="mb-0.5 text-xs font-semibold">{names.get(m.sender_id) ?? "Equipe"}</div>}
       {m.body}
       <div className={cn("mt-0.5 text-right text-[11px]", !out && "text-muted-foreground")}>
         {hour(m.created_at)}
@@ -117,6 +124,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
     listLabels(db, s.org.id),
     cid ? getConversation(s.org.id, cid) : Promise.resolve(null),
   ]);
+  const marks = await assistantMarks(list.map((c) => c.id));
   const names = new Map(members.map((m) => [m.id, m.name]));
 
   // Abrir a conversa zera as não lidas.
@@ -237,6 +245,11 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                       )}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
+                      {marks.has(it.id) && (
+                        <span className={cn("font-medium", marks.get(it.id) === "equipe" ? "text-warning" : "text-primary")}>
+                          {MARK[marks.get(it.id)!]} ·{" "}
+                        </span>
+                      )}
                       {it.assignee_id ? `Com ${names.get(it.assignee_id) ?? "alguém"}` : "Sem responsável"}
                     </span>
                   </span>
@@ -328,26 +341,47 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                   </Fragment>
                 ))}
               </MessageList>
-              {open.assistant && open.assistant.replies > 0 && (
-                <div className="flex max-h-[30%] shrink-0 items-start gap-3 overflow-y-auto border-t bg-brand-soft px-3 py-2.5 text-[13px] leading-5 sm:px-4">
+              {open.assistant && (
+                <div
+                  className={cn(
+                    "flex max-h-[30%] shrink-0 items-start gap-3 overflow-y-auto border-t bg-brand-soft px-3 py-2.5 text-[13px] leading-5 sm:px-4",
+                    // Com o teclado do celular aberto, a sugestão importa mais que o resumo.
+                    open.suggestion && "[@media(max-height:560px)]:hidden",
+                  )}
+                >
                   <p className="min-w-0 flex-1">
                     <strong className="font-semibold">
-                      {open.assistant.state === "ativa" ? "Assistente virtual atendendo." : "Assistente virtual parou"}
-                      {open.assistant.state === "parada" &&
-                        `${open.assistant.reason ? `: ${STOP_LABEL[open.assistant.reason] ?? open.assistant.reason}` : ""}.`}
+                      {open.suggestion
+                        ? "Assistente virtual:"
+                        : open.assistant.state === "parada"
+                          ? `Assistente virtual parou${open.assistant.reason ? `: ${STOP_LABEL[open.assistant.reason] ?? open.assistant.reason}` : ""}.`
+                          : open.assistant.replies > 0
+                            ? "Assistente virtual atendendo."
+                            : "Assistente virtual acompanhando."}
                     </strong>{" "}
                     {open.assistant.summary}
                   </p>
-                  {open.assistant.state === "ativa" && c.status === "open" && (
-                    <form action={stopAssistant}>
+                  {c.status === "open" && (
+                    <form action={toggleAssistant}>
                       <input type="hidden" name="id" value={c.id} />
-                      <Button variant="outline" size="sm" type="submit">
-                        Parar
+                      {open.assistant.reason === "equipe" && <input type="hidden" name="on" value="1" />}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="submit"
+                        title={
+                          open.assistant.reason === "equipe"
+                            ? "A assistente volta a atender esta pessoa"
+                            : "A assistente não atende mais esta pessoa, até alguém ligar de novo"
+                        }
+                      >
+                        {open.assistant.reason === "equipe" ? "Ligar de novo" : open.assistant.state === "parada" && !open.suggestion ? "Não voltar" : "Parar"}
                       </Button>
                     </form>
                   )}
                 </div>
               )}
+              {open.suggestion && c.status === "open" && <SuggestionBox key={open.suggestion.id} item={open.suggestion} />}
               <ScheduledList id={c.id} items={open.scheduled} />
               <Composer
                 key={`resposta-${c.id}`}

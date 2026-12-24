@@ -1,4 +1,5 @@
 import {
+  Bot,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -29,6 +30,7 @@ import {
 /** Ícones do sistema (Lucide, traço 1.75), pelo nome usado nas telas. */
 const ICONS = {
   home: House,
+  bot: Bot,
   users: Users,
   chat: MessageCircle,
   chats: MessagesSquare,

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
 import { renameOrganization } from "@/core/organizations/actions";
 import { can } from "@/core/permissions";
 import { siteUrl } from "@/core/site-url";
-import { assistantSettings, monthUsage } from "@/modules/ai-engine/queries";
-import { aiReady } from "@/modules/ai-engine/runner";
-import { AssistantCard } from "@/modules/ai-engine/ui";
+import { assistantSettings } from "@/modules/ai-engine/queries";
 import { disconnectWhatsApp, saveWhatsAppAccount } from "@/modules/atendimento/actions";
 import { whatsappAccount } from "@/modules/atendimento/queries";
 import { WhatsAppWebCard } from "@/modules/atendimento/ui/whatsapp-web-card";
@@ -14,7 +13,7 @@ import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
 import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { CodeBox } from "@/shared/ui/copy-link";
 import { Field, Form } from "@/shared/ui/form";
@@ -26,12 +25,11 @@ export default async function SettingsPage() {
   const s = await requireOrgSession("settings:edit");
   const manageWa = can(s.role, "whatsapp:manage");
   const db = createAdminClient();
-  const [wa, base, { web }, assistant, usage] = await Promise.all([
+  const [wa, base, { web }, assistant] = await Promise.all([
     whatsappAccount(s.org.id),
     siteUrl(),
     whatsappChannel(db, s.org.id),
     assistantSettings(db, s.org.id),
-    monthUsage(db, s.org.id),
   ]);
   const paired = Boolean(web?.paired_at);
   return (
@@ -49,7 +47,22 @@ export default async function SettingsPage() {
         </CardContent>
       </Card>
       {manageWa && <WhatsAppWebCard web={web} />}
-      {can(s.role, "ai:manage") && <AssistantCard settings={assistant} ready={aiReady()} usage={usage} />}
+      {can(s.role, "ai:manage") && (
+        <Card id="assistente" className="scroll-mt-20">
+          <CardHeader
+            title="Assistente virtual (IA)"
+            action={<Badge tone={assistant.enabled ? "ok" : "wa"}>{assistant.enabled ? "Ligada" : "Desligada"}</Badge>}
+          />
+          <CardContent>
+            <p className="text-muted-foreground">
+              Ligar, escolher como ela responde, cadastrar perguntas e ver os resultados ficam em uma página própria.
+            </p>
+            <Link href="/assistente" className={buttonVariants({ variant: "outline", size: "sm", className: "self-start" })}>
+              Abrir Assistente
+            </Link>
+          </CardContent>
+        </Card>
+      )}
       {manageWa && (
         <Card>
           <details open={Boolean(wa) && !paired}>

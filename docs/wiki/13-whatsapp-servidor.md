@@ -20,7 +20,7 @@ Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os me
 ## Agenda do celular
 - Todo mundo com nome salvo na agenda do WhatsApp entra em Contatos com a origem "Agenda do celular". Quem já é contato não muda, só o nome provisório "WhatsApp 1234".
 - Vem logo depois do QR code e quando alguém novo é salvo. Quem conectou antes desta versão não precisa ler o QR code de novo.
-- Enquanto a pessoa não conversa com a clínica, ela não aparece no Quadro sem filtro, não conta como contato novo no painel, não entra em campanha sem etiqueta e não é respondida pela assistente (nem depois que escreve). Na primeira conversa, a origem passa a "WhatsApp".
+- Enquanto a pessoa não conversa com a clínica, ela não aparece no Quadro sem filtro, não conta como contato novo no painel, e não entra em campanha sem etiqueta. A assistente responde quando ela escreve, se estiver configurada para todos os contatos. Na primeira conversa, a origem passa a "WhatsApp".
 - Contato apagado no MED.IA só volta se o número for conectado de novo ou o nome mudar no celular.
 - Código: `connector/src/contacts.ts`, `import_whatsapp_contacts` (0011).
 

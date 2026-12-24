@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
-import { answerFirstContacts } from "@/modules/ai-engine/runner";
+import { answerWaiting } from "@/modules/ai-engine/runner";
 import { queueNextCampaignMessage, refreshWebCampaigns } from "@/modules/campanhas/runner";
 import { applyStatus, recordInbound, recordOutbound } from "./ingest";
 import { phoneVariants } from "./webhook";
@@ -158,7 +158,7 @@ export async function syncExtension(
   const { error: scheduleError } = await db.rpc("queue_scheduled_messages", { p_org: org });
   if (scheduleError) console.error("scheduled_queue_failed", scheduleError.code);
   // Depois da resposta: escrever leva alguns segundos e não pode segurar a troca de mensagens.
-  after(() => answerFirstContacts(db, org));
+  after(() => answerWaiting(db, org));
   const { data, error } = await db.rpc("claim_web_outbox", { p_org: org, p_limit: 5 });
   if (error) throw new Error("outbox_failed");
   return {
