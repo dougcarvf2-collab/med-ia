@@ -72,6 +72,8 @@ export type MessageRow = {
   error: string | null;
   sender_id: string | null;
   ai: boolean;
+  /** Saiu por uma automação. */
+  auto: boolean;
   created_at: string;
 };
 export type ScheduledRow = { id: string; body: string; send_at: string; status: "agendada" | "falhou" };
@@ -84,7 +86,7 @@ export async function getConversation(orgId: string, id: string) {
     supabase.from("conversations").select(COLS).eq("organization_id", orgId).eq("id", id).maybeSingle(),
     supabase
       .from("messages")
-      .select("id,direction,kind,body,status,error,sender_id,ai,created_at")
+      .select("id,direction,kind,body,status,error,sender_id,ai,auto,created_at")
       .eq("conversation_id", id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

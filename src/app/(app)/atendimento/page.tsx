@@ -85,6 +85,7 @@ function Bubble({ m, names }: { m: MessageRow; names: Map<string, string> }) {
           Assistente virtual{m.sender_id && ` · enviada por ${names.get(m.sender_id) ?? "Equipe"}`}
         </div>
       )}
+      {out && m.auto && <div className="mb-0.5 text-xs font-semibold">Automação</div>}
       {out && !m.ai && m.sender_id && <div className="mb-0.5 text-xs font-semibold">{names.get(m.sender_id) ?? "Equipe"}</div>}
       {m.body}
       <div className={cn("mt-0.5 text-right text-[11px]", !out && "text-muted-foreground")}>

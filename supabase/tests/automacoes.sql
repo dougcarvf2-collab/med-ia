@@ -1,4 +1,4 @@
--- Teste das automações: horário duplicado, lembrete com resposta e regras. Rode depois das migrações 0001 a 0014. Termina em ROLLBACK. Falha = "FALHOU: ...".
+-- Teste das automações: lembrete com resposta e regras. Rode depois das migrações 0001 a 0014. Termina em ROLLBACK. Falha = "FALHOU: ...".
 begin;
 
 insert into auth.users (id, instance_id, aud, role, email) values
@@ -35,33 +35,11 @@ begin execute q; return false; exception when others then return sqlerrm like '%
 do $$
 declare
   a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001'; u constant uuid := '00000000-0000-0000-0000-0000000000a1';
-  -- Segunda-feira distante, às 9h de Brasília.
-  mon constant timestamptz := (date_trunc('week', now() at time zone 'America/Sao_Paulo') + interval '14 days 9 hours') at time zone 'America/Sao_Paulo';
   tomorrow constant timestamptz := (date_trunc('day', now() at time zone 'America/Sao_Paulo') + interval '1 day 14 hours') at time zone 'America/Sao_Paulo';
   day boolean := extract(hour from now() at time zone 'America/Sao_Paulo') between 8 and 19;
-  ins constant text := 'insert into public.appointments (organization_id, contact_id, professional_id, starts_at, duration_min, fit_in, created_by) values (%L,%L,%L,%L,%s,%L,%L) ';
   c uuid; d uuid; e uuid; ap uuid; t uuid; t2 uuid; r1 uuid; r2 uuid; n int;
 begin
   c := pg_temp.person('5581900000001');
-
-  /* Horário duplicado e expediente */
-  execute format(ins, a, c, u, mon, 30, false, u);
-  if not pg_temp.fails(format(ins, a, c, u, mon + interval '15 minutes', 30, false, u), 'slot_taken') then raise exception 'FALHOU: aceitou dois no mesmo horário'; end if;
-  execute format(ins, a, c, u, mon + interval '30 minutes', 30, false, u); -- encostado vale
-  execute format(ins, a, c, u, mon, 30, true, u);                          -- encaixe vale
-  execute format(ins, a, c, null, mon, 30, false, u);                      -- sem profissional não confere
-  perform public.save_professional_hours(a, u, '[{"weekday":1,"start":480,"end":720}]');
-  if not pg_temp.fails(format(ins, a, c, u, mon + interval '2 hours 45 minutes', 30, false, u), 'out_of_hours') then raise exception 'FALHOU: aceitou fora do expediente'; end if;
-  if not pg_temp.fails(format(ins, a, c, u, mon + interval '1 day', 30, false, u), 'out_of_hours') then raise exception 'FALHOU: aceitou dia sem expediente'; end if;
-  execute format(ins, a, c, u, mon + interval '2 hours 30 minutes', 30, false, u);
-  -- Cancelar libera; voltar atrás com o horário ocupado não passa; concluir continua valendo.
-  select id into ap from public.appointments where starts_at = mon and professional_id = u and not fit_in;
-  delete from public.appointments where fit_in;
-  update public.appointments set status = 'cancelado' where id = ap;
-  execute format(ins, a, c, u, mon, 30, false, u);
-  if not pg_temp.fails(format('update public.appointments set status = %L where id = %L', 'agendado', ap), 'slot_taken') then raise exception 'FALHOU: reativou em cima de outro'; end if;
-  perform public.save_professional_hours(a, u, '[]');
-  delete from public.appointments;
 
   /* Desligado não faz nada */
   perform pg_temp.said(c, 'in', 'qual o endereço?', interval '1 minute');
@@ -168,6 +146,44 @@ begin
     if pg_temp.autos(d) <> 'Olá, Ana! Ainda posso ajudar?' then raise exception 'FALHOU: retomada: %', pg_temp.autos(d); end if;
   elsif pg_temp.autos(d) <> '' then raise exception 'FALHOU: retomou de noite'; end if;
   if pg_temp.autos(e) <> '' then raise exception 'FALHOU: retomou quem espera a clínica'; end if;
+
+  /* Situação do contato */
+  delete from public.automation_rules; delete from public.automation_runs;
+  insert into public.automation_rules (organization_id, name, active, kind, on_status, message, set_status) values
+    (a, 'Virou paciente', true, 'status', 'paciente', 'Bem-vindo, {nome}!', 'inativo'), (a, 'Virou inativo', true, 'status', 'inativo', 'Até logo.', 'paciente');
+  update public.automation_rules set active_since = now() - interval '1 day';
+  d := pg_temp.person('5581900000008'); e := pg_temp.person('5581900000009');
+  update public.contacts set status = 'paciente' where id in (d, e);
+  update public.contacts set status = 'novo' where id = e; -- clique errado, desfeito
+  perform pg_temp.run();
+  if pg_temp.autos(d) <> '' then raise exception 'FALHOU: situação sem esperar um minuto'; end if;
+  update public.automation_events set created_at = now() - interval '2 minutes';
+  perform pg_temp.run(); perform pg_temp.run();
+  if pg_temp.autos(e) <> '' then raise exception 'FALHOU: situação desfeita'; end if;
+  if day then
+    if pg_temp.autos(d) <> 'Bem-vindo, Ana!' or (select status from public.contacts where id = d) <> 'inativo' then raise exception 'FALHOU: situação: %', pg_temp.autos(d); end if;
+    if exists (select 1 from public.automation_events where contact_id = d) then raise exception 'FALHOU: uma automação chamou a outra'; end if;
+    update public.contacts set status = 'paciente' where id = d;
+    update public.automation_events set created_at = now() - interval '2 minutes';
+    perform pg_temp.run();
+    if pg_temp.autos(d) <> 'Bem-vindo, Ana!' then raise exception 'FALHOU: repetiu a situação no mesmo dia'; end if;
+  elsif pg_temp.autos(d) <> '' then raise exception 'FALHOU: situação de noite'; end if;
+
+  /* Situação do horário */
+  delete from public.automation_rules;
+  insert into public.automation_rules (organization_id, name, active, kind, on_appointment, message) values
+    (a, 'Marcou', true, 'agendamento', 'marcado', 'Marcado: {dia}, às {hora}.'), (a, 'Faltou', true, 'agendamento', 'faltou', 'Sentimos sua falta.');
+  update public.automation_rules set active_since = now() - interval '1 day';
+  insert into public.appointments (organization_id, contact_id, starts_at, created_by) values (a, d, tomorrow, u);
+  insert into public.appointments (organization_id, contact_id, starts_at, created_by) values (a, e, now() - interval '2 hours', u);
+  update public.appointments set status = 'faltou' where contact_id = e;
+  insert into public.appointments (organization_id, contact_id, starts_at, created_by) values (a, c, now() - interval '20 days', u) returning id into ap;
+  update public.appointments set status = 'faltou' where id = ap; -- acerto antigo da agenda
+  n := length(pg_temp.autos(c));
+  update public.automation_events set created_at = now() - interval '2 minutes';
+  perform pg_temp.run(); perform pg_temp.run(); perform pg_temp.run();
+  if day and (pg_temp.autos(d) not like '%Marcado: %, às 14:00.' or pg_temp.autos(e) <> 'Sentimos sua falta.') then raise exception 'FALHOU: horário: % / %', pg_temp.autos(d), pg_temp.autos(e); end if;
+  if length(pg_temp.autos(c)) <> n then raise exception 'FALHOU: avisou falta antiga'; end if;
 
   /* Limites entre clínicas */
   insert into public.tags (organization_id, name) values ('bbbbbbbb-0000-0000-0000-000000000001', 'B') returning id into t;

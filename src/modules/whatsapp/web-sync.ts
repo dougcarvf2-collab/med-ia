@@ -157,6 +157,8 @@ export async function syncExtension(
   await queueNextCampaignMessage(db, org);
   const { error: scheduleError } = await db.rpc("queue_scheduled_messages", { p_org: org });
   if (scheduleError) console.error("scheduled_queue_failed", scheduleError.code);
+  const { error: automationError } = await db.rpc("run_automations", { p_org: org });
+  if (automationError) console.error("automations_failed", automationError.code);
   // Depois da resposta: escrever leva alguns segundos e não pode segurar a troca de mensagens.
   after(() => answerWaiting(db, org));
   const { data, error } = await db.rpc("claim_web_outbox", { p_org: org, p_limit: 5 });
