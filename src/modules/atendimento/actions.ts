@@ -92,7 +92,7 @@ export async function sendReply(_: FormState, form: FormData): Promise<FormState
       last_message_at: new Date().toISOString(),
       last_preview: parsed.data.body.slice(0, 140),
       unread_count: 0,
-      ...(conv.assignee_id ? {} : { assignee_id: s.userId }),
+      ...(conv.assignee_id || s.visiting ? {} : { assignee_id: s.userId }),
     })
     .eq("id", conv.id);
 

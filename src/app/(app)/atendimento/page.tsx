@@ -5,7 +5,7 @@ import { requireOrgSession } from "@/core/auth/session";
 import { createClient } from "@/infrastructure/supabase/server";
 import { STOP_LABEL } from "@/modules/ai-engine/first-contact";
 import { stopAssistant } from "@/modules/ai-engine/actions";
-import { assignConversation, setConversationStatus, takeConversation } from "@/modules/atendimento/actions";
+import { setConversationStatus, takeConversation } from "@/modules/atendimento/actions";
 import {
   PAGE,
   TABS,
@@ -20,20 +20,23 @@ import {
 import { AutoRefresh } from "@/modules/atendimento/ui/auto-refresh";
 import { Composer } from "@/modules/atendimento/ui/composer";
 import { ScheduledList } from "@/modules/atendimento/ui/scheduled-list";
+import { TransferMenu } from "@/modules/atendimento/ui/transfer-menu";
 import { MessageList } from "@/modules/atendimento/ui/scroll-bottom";
 import { formatPhone } from "@/modules/crm/schema";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { whatsappChannel } from "@/modules/whatsapp/channel";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { webOnline } from "@/modules/whatsapp/web";
 import { WINDOW_MS, windowOpen } from "@/modules/whatsapp/webhook";
 import { can } from "@/core/permissions";
+import { FilterSelect } from "@/shared/ui/auto-submit";
 import { Alert } from "@/shared/ui/alert";
 import { Avatar } from "@/shared/ui/avatar";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/ui/cn";
 import { Icon } from "@/shared/ui/icons";
-import { NativeSelect, SearchInput } from "@/shared/ui/input";
+import { SearchInput } from "@/shared/ui/input";
 import { EmptyState, FilterChips } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Atendimento" };
@@ -102,13 +105,16 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const tab: Tab = (TABS as readonly string[]).includes(one("aba") ?? "") ? (one("aba") as Tab) : "pendentes";
   const q = (one("q") ?? "").slice(0, 80);
   const show = Math.min(Math.max(Number(one("n")) || PAGE, PAGE), 1000);
+  const label = /^[0-9a-f-]{36}$/i.test(one("etiqueta") ?? "") ? one("etiqueta")! : null;
   const cid = /^[0-9a-f-]{36}$/i.test(one("c") ?? "") ? one("c")! : null;
 
-  const [list, counts, wa, members, open] = await Promise.all([
-    listConversations(s.org.id, s.userId, tab, q, show),
+  const db = createAdminClient();
+  const [list, counts, wa, members, labels, open] = await Promise.all([
+    listConversations(s.org.id, s.userId, tab, q, show, label),
     inboxCounts(s.org.id, s.userId),
-    whatsappChannel(createAdminClient(), s.org.id),
+    whatsappChannel(db, s.org.id),
     teamMembers(s.org.id),
+    listLabels(db, s.org.id),
     cid ? getConversation(s.org.id, cid) : Promise.resolve(null),
   ]);
   const names = new Map(members.map((m) => [m.id, m.name]));
@@ -123,6 +129,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
     const p = new URLSearchParams();
     p.set("aba", o.aba ?? tab);
     if (q) p.set("q", q);
+    if (label) p.set("etiqueta", label);
     if (o.c) p.set("c", o.c);
     const n = o.n ?? (o.aba && o.aba !== tab ? PAGE : show);
     if (n > PAGE) p.set("n", String(n));
@@ -136,11 +143,11 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const left = c?.last_inbound_at ? Math.max(0, new Date(c.last_inbound_at).getTime() + WINDOW_MS - Date.now()) : 0;
 
   return (
-    <div className="flex h-[calc(100dvh-96px)] min-h-[520px] flex-col gap-4 sm:h-[calc(100dvh-112px)]">
+    <div className="-m-4 flex h-[calc(100dvh-64px)] flex-col sm:m-0 sm:h-[calc(100dvh-112px)] sm:gap-4 lg:min-h-[440px]">
       <h1 className="sr-only">Atendimento</h1>
       <AutoRefresh />
       {!wa.channel && (
-        <Alert tone="err" role="status">
+        <Alert tone="err" role="status" className="max-sm:m-3">
           O WhatsApp da clínica ainda não está conectado.{" "}
           {can(s.role, "whatsapp:manage") ? (
             <Link href="/configuracoes#whatsapp">Conectar agora</Link>
@@ -150,13 +157,13 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
         </Alert>
       )}
       {web && !webOnline(wa.web) && (
-        <Alert tone="err" role="status">
+        <Alert tone="err" role="status" className="max-sm:m-3">
           {wa.web?.mode === "servidor"
             ? "O WhatsApp da clínica está desconectado. As respostas ficam na fila e saem quando a conexão voltar. Veja a situação em Configurações."
             : "O WhatsApp Web da clínica está fechado ou desconectado. As respostas ficam na fila e saem quando ele for aberto no computador com a extensão."}
         </Alert>
       )}
-      <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[384px_minmax(0,1fr)]">
+      <Card className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden max-sm:rounded-none max-sm:border-0 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[384px_minmax(0,1fr)]">
         <section
           className={cn("min-h-0 min-w-0 flex-col lg:flex lg:border-r", c ? "hidden" : "flex")}
           aria-label="Conversas"
@@ -164,7 +171,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
           <div className="flex flex-col gap-3 border-b p-3">
             <FilterChips
               label="Filas"
-              className="gap-1 *:px-2.5"
+              className="flex-wrap gap-1 *:px-2.5"
               items={TABS.map((t) => ({
                 href: href({ aba: t }),
                 label: TAB_LABEL[t],
@@ -172,7 +179,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                 count: t === "concluidas" ? undefined : counts[t],
               }))}
             />
-            <form role="search">
+            <form role="search" className="flex flex-col gap-2">
               <input type="hidden" name="aba" value={tab} />
               <SearchInput
                 name="q"
@@ -180,12 +187,23 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                 placeholder="Buscar por nome"
                 aria-label="Buscar conversa por nome"
               />
+              {labels.length > 0 && (
+                <FilterSelect name="etiqueta" defaultValue={label ?? ""} aria-label="Filtrar por etiqueta do WhatsApp">
+                  <option value="">Todas as etiquetas do WhatsApp</option>
+                  {labels.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </FilterSelect>
+              )}
             </form>
           </div>
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             {list.length === 0 ? (
               <EmptyState icon="inbox" title="Nada por aqui">
                 {tab === "pendentes" ? "Nenhuma conversa esperando responsável." : "Nenhuma conversa nesta fila."}
+                {label && " Só aparecem conversas com a etiqueta escolhida."}
               </EmptyState>
             ) : (
               list.map((it) => (
@@ -247,16 +265,16 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
             </EmptyState>
           ) : (
             <>
-              <header className="flex flex-wrap items-center gap-3 border-b bg-card px-3 py-3 sm:px-4">
+              <header className="flex shrink-0 items-center gap-2 border-b bg-card px-2 py-2 sm:gap-3 sm:px-4 sm:py-3">
                 <Link
                   href={href({ c: null })}
-                  className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mr-2 lg:hidden")}
+                  className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0 lg:hidden")}
                   aria-label="Voltar para a lista"
                 >
                   <Icon name="left" />
                 </Link>
                 <Avatar name={c.contact.name} />
-                <span className="flex min-w-32 flex-1 flex-col">
+                <span className="flex min-w-0 flex-1 flex-col">
                   <Link href={`/contatos/${c.contact.id}`} className="truncate font-semibold hover:text-primary">
                     {c.contact.name}
                   </Link>
@@ -273,48 +291,32 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                     )}
                   </span>
                 </span>
-                {c.status === "open" && (
-                  <>
-                    {c.assignee_id !== s.userId && (
-                      <form action={takeConversation}>
-                        <input type="hidden" name="id" value={c.id} />
-                        <Button variant="outline" size="sm" type="submit">
-                          Assumir
-                        </Button>
-                      </form>
-                    )}
-                    <form action={assignConversation} className="hidden items-center gap-2 lg:flex">
-                      <input type="hidden" name="id" value={c.id} />
-                      <NativeSelect
-                        name="assignee"
-                        defaultValue={c.assignee_id ?? "none"}
-                        aria-label="Transferir para"
-                        className="h-8 text-[13px] md:text-[13px]"
-                        wrapperClassName="w-44"
-                      >
-                        <option value="none">Sem responsável</option>
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                      <Button variant="outline" size="sm" type="submit">
-                        Transferir
-                      </Button>
-                    </form>
-                  </>
+                {c.status === "open" && c.assignee_id !== s.userId && !s.visiting && (
+                  <form action={takeConversation} className="max-sm:hidden">
+                    <input type="hidden" name="id" value={c.id} />
+                    <Button variant="outline" size="sm" type="submit">
+                      Assumir
+                    </Button>
+                  </form>
                 )}
                 <form action={setConversationStatus}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="status" value={c.status === "open" ? "closed" : "open"} />
                   <Button variant={c.status === "open" ? "default" : "outline"} size="sm" type="submit">
                     <Icon name={c.status === "open" ? "check" : "inbox"} size={16} />
-                    {c.status === "open" ? "Concluir" : "Reabrir"}
+                    <span className="max-sm:sr-only">{c.status === "open" ? "Concluir" : "Reabrir"}</span>
                   </Button>
                 </form>
+                {c.status === "open" && (
+                  <TransferMenu
+                    id={c.id}
+                    assignee={c.assignee_id}
+                    canTake={c.assignee_id !== s.userId && !s.visiting}
+                    members={members}
+                  />
+                )}
               </header>
-              <MessageList key={c.id} count={open.messages.length}>
+              <MessageList key={`mensagens-${c.id}`} count={open.messages.length}>
                 {open.messages.map((m, i) => (
                   <Fragment key={m.id}>
                     {(i === 0 || dayOf(m.created_at) !== dayOf(open.messages[i - 1].created_at)) && (
@@ -327,7 +329,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                 ))}
               </MessageList>
               {open.assistant && open.assistant.replies > 0 && (
-                <div className="flex items-start gap-3 border-t bg-brand-soft px-3 py-2.5 text-[13px] leading-5 sm:px-4">
+                <div className="flex max-h-[30%] shrink-0 items-start gap-3 overflow-y-auto border-t bg-brand-soft px-3 py-2.5 text-[13px] leading-5 sm:px-4">
                   <p className="min-w-0 flex-1">
                     <strong className="font-semibold">
                       {open.assistant.state === "ativa" ? "Assistente virtual atendendo." : "Assistente virtual parou"}
@@ -348,7 +350,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
               )}
               <ScheduledList id={c.id} items={open.scheduled} />
               <Composer
-                key={c.id}
+                key={`resposta-${c.id}`}
                 canSchedule={web}
                 id={c.id}
                 disabled={c.status !== "open" || !win || !wa.channel}

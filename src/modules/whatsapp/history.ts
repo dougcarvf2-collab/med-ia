@@ -4,7 +4,7 @@ import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { chatMessage, messageDate, webBody, webMessageId } from "./web";
 import { phoneVariants } from "./webhook";
 
-/** Conversas que já estavam no celular, trazidas pelo conector depois da leitura do QR code. */
+/** Conversas e agenda que já estavam no celular, trazidas pelo conector depois da leitura do QR code. */
 type Admin = ReturnType<typeof createAdminClient>;
 
 /** Nome dado a quem o WhatsApp não identificou; é trocado quando o nome aparece. */
@@ -51,5 +51,21 @@ export async function importChats(db: Admin, org: string, raw: z.infer<typeof ch
   if (chats.length < raw.length) console.error("whatsapp_history_skipped", raw.length - chats.length);
   const { error } = await db.rpc("import_whatsapp_chats", { p_org: org, p_chats: chats });
   if (error) console.error("whatsapp_history_failed", error.code);
+  return !error;
+}
+
+const person = z.object({
+  phone: z.string().regex(/^[1-9]\d{7,14}$/),
+  name: z.string().transform((v) => v.replaceAll("\u0000", "").trim().slice(0, 120).trim()).pipe(z.string().min(2)),
+});
+export const contactsInput = z.array(z.unknown()).max(500);
+
+/** Agenda do celular. Entra como contato de origem "agenda" quem ainda não está cadastrado. */
+export async function importContacts(db: Admin, org: string, raw: z.infer<typeof contactsInput>) {
+  const people = raw.flatMap((r) => person.safeParse(r).data ?? []);
+  if (people.length < raw.length) console.error("whatsapp_contacts_skipped", raw.length - people.length);
+  if (!people.length) return true;
+  const { error } = await db.rpc("import_whatsapp_contacts", { p_org: org, p_people: people });
+  if (error) console.error("whatsapp_contacts_failed", error.code);
   return !error;
 }

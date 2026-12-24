@@ -1,5 +1,6 @@
 import { requireOrgSession } from "@/core/auth/session";
 import { ROLE_LABEL, can } from "@/core/permissions";
+import { ClinicGuard } from "@/shared/ui/clinic-menu";
 import { Shell, type NavSection } from "@/shared/ui/shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -33,10 +34,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       title={s.org.name}
       sections={sections}
       user={s.fullName}
-      subtitle={ROLE_LABEL[s.role]}
+      subtitle={s.visiting ? "Super Admin" : ROLE_LABEL[s.role]}
       search
+      clinic={{ current: s.org.id, clinics: s.clinics, manage: s.isSuperAdmin }}
       badge={s.org.plan === "start" ? "Plano Start" : "Plano Professional"}
     >
+      <ClinicGuard current={s.org.id} />
       {children}
     </Shell>
   );

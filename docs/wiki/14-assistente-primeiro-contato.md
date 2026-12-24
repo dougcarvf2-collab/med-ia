@@ -7,6 +7,8 @@ Nasce **desligada**. Responsável e administrador ligam em **Configurações ›
 - Só mensagens recebidas depois de ligada e nas últimas 6 horas. Quem pediu para não receber mensagens fica de fora.
 - No horário da equipe espera 3 minutos (ajustável); fora dele, cerca de 20 segundos.
 
+- Quem veio da agenda do celular não é primeiro contato: fica para a equipe.
+
 ## O que faz
 Apresenta-se como assistente virtual, pergunta nome, motivo e preferência de dia, tira dúvidas só com as informações cadastradas e deixa um resumo na conversa. Não marca horário.
 

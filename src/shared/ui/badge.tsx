@@ -1,4 +1,5 @@
 import { cn } from "./cn";
+import { Icon } from "./icons";
 
 /** Tons usados pelos módulos (APPT_STATUS_TONE, CAMPAIGN_STATUS_TONE). Vazio é neutro. */
 export type Tone = "" | "ok" | "er" | "wa" | "in" | "br";
@@ -53,6 +54,17 @@ export function TagBadge({ color, children }: { color: string; children: React.R
   return (
     <Badge tone={TAG_TONE[color] ?? ""} dot={false} className="rounded-md px-2">
       {children}
+    </Badge>
+  );
+}
+
+/** Etiqueta que veio do WhatsApp do celular (só leitura). */
+export function WhatsAppLabelBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <Badge dot={false} className="max-w-full gap-1 rounded-md px-2">
+      <Icon name="wa" size={12} />
+      <span className="sr-only">Etiqueta do WhatsApp: </span>
+      <span className="truncate">{children}</span>
     </Badge>
   );
 }

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { listBoard } from "@/modules/crm/queries";
 import { BOARD_LIMIT, CONTACT_SOURCE, SOURCE_LABEL, boardFilters, type BoardFilters } from "@/modules/crm/schema";
 import { Board } from "@/modules/crm/ui/board";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { TagDot } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
@@ -28,7 +30,10 @@ export default async function BoardPage({ searchParams }: { searchParams: SP }) 
   const raw = await searchParams;
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
   const f = boardFilters.parse({ q: one("q") ?? "", tag: one("tag") || undefined, source: one("origem") || undefined });
-  const { cards, tags, truncated } = await listBoard(s.org.id, f);
+  const [{ cards, tags, truncated }, labels] = await Promise.all([
+    listBoard(s.org.id, f),
+    listLabels(createAdminClient(), s.org.id),
+  ]);
   const filtered = Boolean(f.q || f.tag || f.source);
 
   return (
@@ -56,6 +61,16 @@ export default async function BoardPage({ searchParams }: { searchParams: SP }) 
           label="Filtrar por etiqueta"
           items={[
             { href: hrefFor({ ...f, tag: undefined }), label: "Todas as etiquetas", active: !f.tag },
+            ...labels.map((l) => ({
+              href: hrefFor({ ...f, tag: `wa:${l.id}` }),
+              active: f.tag === `wa:${l.id}`,
+              label: (
+                <>
+                  <Icon name="wa" size={14} />
+                  {l.name}
+                </>
+              ),
+            })),
             ...tags.map((t) => ({
               href: hrefFor({ ...f, tag: t.id }),
               active: f.tag === t.id,

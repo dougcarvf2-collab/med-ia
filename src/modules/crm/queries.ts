@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/infrastructure/supabase/server";
-import { BOARD_LIMIT, PAGE_SIZE, searchTerm, type BoardFilters, type ContactStatus, type ListFilters } from "./schema";
+import { BOARD_LIMIT, PAGE_SIZE, searchTerm, whatsappLabelId, type BoardFilters, type ContactStatus, type ListFilters } from "./schema";
 
 export type Tag = { id: string; name: string; color: string };
 export type ContactRow = {
@@ -11,7 +11,19 @@ export type ContactRow = {
   status: ContactStatus;
   created_at: string;
   tags: Tag[];
+  /** Etiquetas do WhatsApp do celular (os nomes vêm de listLabels). */
+  labelIds: string[];
 };
+type Links = { contact_tags: { tag_id: string }[] | null; contact_whatsapp_labels: { label_id: string }[] | null };
+
+/** Etiquetas do contato e, quando há filtro, o vínculo que limita a lista. */
+function tagJoins(tag: string | undefined) {
+  const own = tag && !whatsappLabelId(tag) ? "contact_tags!inner(tag_id)" : "contact_tags(tag_id)";
+  const wa = whatsappLabelId(tag) ? ",filtro:contact_whatsapp_labels!inner(label_id)" : "";
+  return `${own},contact_whatsapp_labels(label_id)${wa}`;
+}
+const tagFilter = (tag: string): [string, string] =>
+  whatsappLabelId(tag) ? ["filtro.label_id", whatsappLabelId(tag)!] : ["contact_tags.tag_id", tag];
 export type ContactEvent = {
   id: number;
   kind: "created" | "updated" | "status_changed" | "tag_added" | "tag_removed" | "note";
@@ -24,15 +36,14 @@ export type ContactEvent = {
 /** Lista paginada. O RLS já limita à clínica; o filtro por organização deixa a consulta usar o índice. */
 export async function listContacts(orgId: string, f: ListFilters) {
   const supabase = await createClient();
-  const tagJoin = f.tag ? "contact_tags!inner(tag_id)" : "contact_tags(tag_id)";
   let query = supabase
     .from("contacts")
-    .select(`id,name,phone,email,status,created_at,${tagJoin}`, { count: "exact" })
+    .select(`id,name,phone,email,status,created_at,${tagJoins(f.tag)}`, { count: "exact" })
     .eq("organization_id", orgId)
     .order("created_at", { ascending: false })
     .range((f.page - 1) * PAGE_SIZE, f.page * PAGE_SIZE - 1);
   if (f.status) query = query.eq("status", f.status);
-  if (f.tag) query = query.eq("contact_tags.tag_id", f.tag);
+  if (f.tag) query = query.eq(...tagFilter(f.tag));
   const term = searchTerm(f.q);
   if (term) {
     const digits = term.replace(/\D/g, "");
@@ -43,20 +54,20 @@ export async function listContacts(orgId: string, f: ListFilters) {
   const [{ data, count, error }, tags] = await Promise.all([query, listTags(orgId)]);
   if (error) throw new Error("contacts_list_failed");
   const byId = new Map(tags.map((t) => [t.id, t]));
-  const rows: ContactRow[] = (data ?? []).map((c) => {
-    const links = (c as unknown as { contact_tags: { tag_id: string }[] }).contact_tags ?? [];
-    return {
+  const rows = ((data ?? []) as unknown as (Omit<ContactRow, "tags" | "labelIds"> & Links)[]).map(
+    (c): ContactRow => ({
       id: c.id,
       name: c.name,
       phone: c.phone,
       email: c.email,
       status: c.status,
       created_at: c.created_at,
-      tags: links.map((l) => byId.get(l.tag_id)).filter((t): t is Tag => !!t),
-    };
-  });
+      tags: (c.contact_tags ?? []).map((l) => byId.get(l.tag_id)).filter((t): t is Tag => !!t),
+      labelIds: (c.contact_whatsapp_labels ?? []).map((l) => l.label_id),
+    }),
+  );
   // Com filtro por etiqueta, o join interno traz só a etiqueta filtrada; busca as demais dos contatos da página.
-  if (f.tag && rows.length) {
+  if (f.tag && !whatsappLabelId(f.tag) && rows.length) {
     const { data: all } = await supabase
       .from("contact_tags")
       .select("contact_id,tag_id")
@@ -82,7 +93,7 @@ export async function listTags(orgId: string): Promise<Tag[]> {
 
 export async function getContact(orgId: string, id: string) {
   const supabase = await createClient();
-  const [{ data: contact }, { data: links }, { data: events }] = await Promise.all([
+  const [{ data: contact }, { data: links }, { data: events }, { data: labels }] = await Promise.all([
     supabase
       .from("contacts")
       .select("id,name,phone,email,status,source,notes,opt_out,created_at,updated_at")
@@ -97,6 +108,7 @@ export async function getContact(orgId: string, id: string) {
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(50),
+    supabase.from("contact_whatsapp_labels").select("label_id").eq("contact_id", id),
   ]);
   if (!contact) return null;
 
@@ -110,6 +122,7 @@ export async function getContact(orgId: string, id: string) {
   return {
     contact,
     tags: ((links ?? []) as unknown as { tags: Tag | null }[]).map((l) => l.tags).filter((t): t is Tag => !!t),
+    labelIds: (labels ?? []).map((l) => l.label_id as string),
     events: (events ?? []).map(
       (e): ContactEvent => ({
         id: e.id,
@@ -130,7 +143,7 @@ export async function contactStats(orgId: string) {
   const head = { count: "exact" as const, head: true };
   const [total, recent, ...byStatus] = await Promise.all([
     supabase.from("contacts").select("id", head).eq("organization_id", orgId),
-    supabase.from("contacts").select("id", head).eq("organization_id", orgId).gte("created_at", since),
+    supabase.from("contacts").select("id", head).eq("organization_id", orgId).neq("source", "agenda").gte("created_at", since),
     ...(["novo", "em_atendimento", "agendado", "paciente", "inativo"] as const).map((s) =>
       supabase.from("contacts").select("id", head).eq("organization_id", orgId).eq("status", s),
     ),
@@ -166,15 +179,16 @@ export type BoardCard = Pick<ContactRow, "id" | "name" | "phone" | "status" | "t
 /** Contatos do quadro (todas as situações), com filtros por busca, etiqueta e origem. */
 export async function listBoard(orgId: string, f: BoardFilters) {
   const supabase = await createClient();
-  const tagJoin = f.tag ? "contact_tags!inner(tag_id)" : "contact_tags(tag_id)";
   let query = supabase
     .from("contacts")
-    .select(`id,name,phone,status,source,updated_at,${tagJoin}`)
+    .select(`id,name,phone,status,source,updated_at,${tagJoins(f.tag)}`)
     .eq("organization_id", orgId)
     .order("updated_at", { ascending: false })
     .limit(BOARD_LIMIT + 1);
-  if (f.tag) query = query.eq("contact_tags.tag_id", f.tag);
+  if (f.tag) query = query.eq(...tagFilter(f.tag));
   if (f.source) query = query.eq("source", f.source);
+  // Quem só está na agenda do celular e nunca conversou aparece ao filtrar, para não lotar a coluna "Novo".
+  else if (!f.tag && !f.q) query = query.neq("source", "agenda");
   const term = searchTerm(f.q);
   if (term) {
     const digits = term.replace(/\D/g, "");
@@ -184,7 +198,7 @@ export async function listBoard(orgId: string, f: BoardFilters) {
   const [{ data, error }, tags] = await Promise.all([query, listTags(orgId)]);
   if (error) throw new Error("board_list_failed");
   const byId = new Map(tags.map((t) => [t.id, t]));
-  const rows = (data ?? []).slice(0, BOARD_LIMIT);
+  const rows = ((data ?? []) as unknown as (Omit<BoardCard, "tags"> & Links)[]).slice(0, BOARD_LIMIT);
   const cards: BoardCard[] = rows.map((c) => ({
     id: c.id,
     name: c.name,
@@ -192,12 +206,12 @@ export async function listBoard(orgId: string, f: BoardFilters) {
     status: c.status,
     source: c.source,
     updated_at: c.updated_at,
-    tags: ((c as unknown as { contact_tags: { tag_id: string }[] }).contact_tags ?? [])
+    tags: (c.contact_tags ?? [])
       .map((l) => byId.get(l.tag_id))
       .filter((t): t is Tag => !!t),
   }));
   // Com filtro por etiqueta, o join interno traz só a filtrada: busca as demais.
-  if (f.tag && cards.length) {
+  if (f.tag && !whatsappLabelId(f.tag) && cards.length) {
     const { data: all } = await supabase
       .from("contact_tags")
       .select("contact_id,tag_id")

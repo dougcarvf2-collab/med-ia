@@ -14,7 +14,7 @@ const field = (iso: string) => new Date(iso).toLocaleString("sv-SE", { timeZone:
 export function ScheduledList({ id, items }: { id: string; items: ScheduledRow[] }) {
   if (!items.length) return null;
   return (
-    <ul className="flex max-h-52 flex-col divide-y overflow-y-auto border-t bg-card" aria-label="Mensagens agendadas">
+    <ul className="flex max-h-[30%] shrink-0 flex-col divide-y overflow-y-auto border-t bg-card" aria-label="Mensagens agendadas">
       {items.map((m) => (
         <li key={m.id} className="flex items-start gap-2 px-3 py-2 text-[13px] sm:px-4">
           <Icon name="clock" size={16} className="mt-1.5 shrink-0 text-muted-foreground" />

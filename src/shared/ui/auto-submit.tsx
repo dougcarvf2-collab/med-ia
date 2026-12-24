@@ -47,3 +47,8 @@ export function AutoSubmitSelect({
     </form>
   );
 }
+
+/** Select de filtro: ao mudar, envia o formulário de busca em volta dele. */
+export function FilterSelect(props: React.ComponentProps<typeof NativeSelect>) {
+  return <NativeSelect {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}

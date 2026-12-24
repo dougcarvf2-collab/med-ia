@@ -12,13 +12,14 @@ export const STATUS_LABEL: Record<ContactStatus, string> = {
   inativo: "Inativo",
 };
 
-export const CONTACT_SOURCE = ["manual", "whatsapp", "site", "indicacao", "outro"] as const;
+export const CONTACT_SOURCE = ["manual", "whatsapp", "site", "indicacao", "outro", "agenda"] as const;
 export const SOURCE_LABEL: Record<(typeof CONTACT_SOURCE)[number], string> = {
   manual: "Cadastro manual",
   whatsapp: "WhatsApp",
   site: "Site",
   indicacao: "Indicação",
   outro: "Outro",
+  agenda: "Agenda do celular",
 };
 
 export const TAG_COLORS = ["teal", "blue", "green", "amber", "red", "gray"] as const;
@@ -95,10 +96,18 @@ export function readContactForm(form: FormData) {
   });
 }
 
+/** Etiqueta do MED.IA (id) ou do WhatsApp ("wa:" + id): um filtro só na tela. */
+const anyTag = z
+  .string()
+  .regex(/^(wa:)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
+  .optional()
+  .catch(undefined);
+export const whatsappLabelId = (tag: string | undefined) => (tag?.startsWith("wa:") ? tag.slice(3) : undefined);
+
 export const listFilters = z.object({
   q: z.string().trim().max(80).catch(""),
   status: z.enum(CONTACT_STATUS).optional().catch(undefined),
-  tag: z.string().uuid().optional().catch(undefined),
+  tag: anyTag,
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
 export type ListFilters = z.infer<typeof listFilters>;
@@ -114,7 +123,7 @@ export function searchTerm(q: string): string {
 
 export const boardFilters = z.object({
   q: z.string().trim().max(80).catch(""),
-  tag: z.string().uuid().optional().catch(undefined),
+  tag: anyTag,
   source: z.enum(CONTACT_SOURCE).optional().catch(undefined),
 });
 export type BoardFilters = z.infer<typeof boardFilters>;

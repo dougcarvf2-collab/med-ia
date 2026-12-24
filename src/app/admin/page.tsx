@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { requireSuperAdmin } from "@/core/auth/session";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
-import { createOrganization, setOrganizationStatus } from "@/core/organizations/actions";
+import { createOrganization, openClinic, setOrganizationStatus } from "@/core/organizations/actions";
+import { formatPhone } from "@/modules/crm/schema";
+import { webOnline, type WebConnection } from "@/modules/whatsapp/web";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -14,18 +16,42 @@ import { Table, Td, Th, Tr } from "@/shared/ui/table";
 
 export const metadata: Metadata = { title: "Super Admin" };
 
+/** Cada clínica tem no máximo um WhatsApp; aqui aparece qual é e se está no ar. */
+function WhatsAppCell({
+  web,
+  cloud,
+}: {
+  web: { phone: string | null; state: WebConnection["state"]; last_seen_at: string | null } | null;
+  cloud: { display_phone: string; status: string } | null;
+}) {
+  const phone = web?.phone ?? (cloud?.status === "active" ? cloud.display_phone : null);
+  if (!phone) return <Badge tone="wa">Não conectado</Badge>;
+  const on = web?.phone ? webOnline(web) : true;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className="whitespace-nowrap tabular-nums">{formatPhone(phone)}</span>
+      <Badge tone={on ? "ok" : "er"}>{on ? "Conectado" : "Fora do ar"}</Badge>
+    </span>
+  );
+}
+
 export default async function AdminPage() {
   const s = await requireSuperAdmin();
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("organizations")
-    .select("id,name,plan,status,created_at, memberships(count)")
+    .select(
+      "id,name,plan,status,created_at,memberships(count),web:whatsapp_web_connections(phone,state,last_seen_at),cloud:whatsapp_accounts(display_phone,status)",
+    )
     .order("created_at", { ascending: false });
+  if (error) throw new Error("clinics_list_failed");
   const orgs = (data ?? []) as unknown as {
     id: string;
     name: string;
     plan: string;
     status: "active" | "suspended";
     memberships: { count: number }[];
+    web: { phone: string | null; state: WebConnection["state"]; last_seen_at: string | null } | null;
+    cloud: { display_phone: string; status: string } | null;
   }[];
 
   return (
@@ -55,7 +81,8 @@ export default async function AdminPage() {
             <tr>
               <Th>Clínica</Th>
               <Th>Plano</Th>
-              <Th>Usuários</Th>
+              <Th>WhatsApp</Th>
+              <Th className="hidden md:table-cell">Usuários</Th>
               <Th>Situação</Th>
               <Th>
                 <span className="sr-only">Ações</span>
@@ -72,26 +99,39 @@ export default async function AdminPage() {
                   </div>
                 </Td>
                 <Td>{o.plan === "start" ? "Start" : "Professional"}</Td>
-                <Td className="tabular-nums">{o.memberships?.[0]?.count ?? 0}</Td>
+                <Td>
+                  <WhatsAppCell web={o.web} cloud={o.cloud} />
+                </Td>
+                <Td className="hidden tabular-nums md:table-cell">{o.memberships?.[0]?.count ?? 0}</Td>
                 <Td>
                   <Badge tone={o.status === "active" ? "ok" : "er"}>
                     {o.status === "active" ? "Ativa" : "Suspensa"}
                   </Badge>
                 </Td>
-                <Td className="text-right">
-                  <form action={setOrganizationStatus}>
-                    <input type="hidden" name="id" value={o.id} />
-                    <input type="hidden" name="status" value={o.status === "active" ? "suspended" : "active"} />
-                    <Button variant={o.status === "active" ? "destructive" : "outline"} size="sm" type="submit">
-                      {o.status === "active" ? "Suspender" : "Reativar"}
-                    </Button>
-                  </form>
+                <Td>
+                  <div className="flex justify-end gap-2">
+                    {o.status === "active" && (
+                      <form action={openClinic}>
+                        <input type="hidden" name="id" value={o.id} />
+                        <Button size="sm" type="submit">
+                          Abrir
+                        </Button>
+                      </form>
+                    )}
+                    <form action={setOrganizationStatus}>
+                      <input type="hidden" name="id" value={o.id} />
+                      <input type="hidden" name="status" value={o.status === "active" ? "suspended" : "active"} />
+                      <Button variant={o.status === "active" ? "destructive" : "outline"} size="sm" type="submit">
+                        {o.status === "active" ? "Suspender" : "Reativar"}
+                      </Button>
+                    </form>
+                  </div>
                 </Td>
               </Tr>
             ))}
             {orgs.length === 0 && (
               <Tr>
-                <Td colSpan={5} className="text-muted-foreground">
+                <Td colSpan={6} className="text-muted-foreground">
                   Nenhuma clínica ainda.
                 </Td>
               </Tr>

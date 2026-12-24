@@ -51,7 +51,7 @@ export function Composer({
     setAt(null);
   }, [state]);
 
-  const box = "flex flex-col gap-2.5 border-t bg-card p-3 sm:px-4";
+  const box = "flex shrink-0 flex-col gap-2.5 border-t bg-card p-2.5 sm:p-3 lg:px-4";
   if (disabled) {
     return (
       <div className={box}>
@@ -64,7 +64,7 @@ export function Composer({
   return (
     <form ref={ref} action={run} className={box}>
       <input type="hidden" name="id" value={id} />
-      <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Respostas rápidas">
+      <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [@media(max-height:560px)]:hidden" role="group" aria-label="Respostas rápidas">
         {QUICK.map((q) => (
           <button
             key={q}
@@ -104,11 +104,11 @@ export function Composer({
         <Textarea
           ref={area}
           name="body"
-          rows={2}
+          rows={1}
           maxLength={4096}
           placeholder="Escreva a resposta…"
           aria-label="Mensagem"
-          className="min-h-11"
+          className="field-sizing-content max-h-32 min-h-11 resize-none"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -120,7 +120,7 @@ export function Composer({
           <Button
             size="icon"
             variant="outline"
-            className="size-11"
+            className="size-11 rounded-full"
             type="button"
             aria-label={at === null ? "Agendar mensagem" : "Cancelar agendamento"}
             title={at === null ? "Agendar mensagem" : "Voltar a enviar agora"}
@@ -130,7 +130,7 @@ export function Composer({
             <Icon name="clock" />
           </Button>
         )}
-        <Button size="icon" className="size-11" type="submit" disabled={pending} aria-label={at === null ? "Enviar" : "Agendar envio"}>
+        <Button size="icon" className="size-11 rounded-full" type="submit" disabled={pending} aria-label={at === null ? "Enviar" : "Agendar envio"}>
           <Icon name={at === null ? "send" : "check"} />
         </Button>
       </div>

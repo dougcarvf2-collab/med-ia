@@ -1,8 +1,10 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/infrastructure/supabase/server";
+import { CLINIC_COOKIE } from "@/core/organizations/clinic";
 import { siteUrl } from "@/core/site-url";
 
 /** Resultado dos formulários. `link`: endereço para a pessoa copiar e mandar (ex.: convite sem e-mail). */
@@ -26,6 +28,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  (await cookies()).delete(CLINIC_COOKIE);
   redirect("/login");
 }
 

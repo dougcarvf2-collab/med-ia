@@ -83,7 +83,8 @@ export default async function NewCampaignPage() {
               <fieldset className="flex flex-col gap-4 border-t pt-5">
                 <legend className="float-left w-full text-base font-semibold">Quem recebe</legend>
                 <p className="text-xs text-muted-foreground">
-                  Sem nada marcado, vai para todos os contatos. Quem pediu para não receber fica de fora sempre.
+                  Sem nada marcado, vai para todos os contatos. Quem pediu para não receber fica de fora
+                  sempre. Quem só está na agenda do celular e nunca conversou recebe apenas por etiqueta.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {CONTACT_STATUS.map((k) => (
