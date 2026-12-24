@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/infrastructure/supabase/server";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
-import { audienceIds } from "./runner";
+import { audienceSize } from "./runner";
 import { audienceOf, type CampaignStatus } from "./schema";
 
 export type CampaignRow = {
@@ -40,7 +40,7 @@ export async function getCampaign(orgId: string, id: string, page = 1) {
   const supabase = await createClient();
   const { data: c } = await supabase
     .from("campaigns")
-    .select(`${COLS},template_lang,body_preview,uses_name,audience`)
+    .select(`${COLS},template_lang,body_preview,uses_name,audience,day_only`)
     .eq("organization_id", orgId)
     .eq("id", id)
     .maybeSingle();
@@ -66,7 +66,7 @@ export async function getCampaign(orgId: string, id: string, page = 1) {
   const delivered = st.filter((x) => x === "delivered").length + read;
 
   return {
-    campaign: c as CampaignRow & { template_lang: string; body_preview: string; uses_name: boolean; audience: unknown },
+    campaign: c as CampaignRow & { template_lang: string; body_preview: string; uses_name: boolean; audience: unknown; day_only: boolean },
     recipients: (rec ?? []).map((r) => ({
       id: r.id as number,
       status: r.status as string,
@@ -83,5 +83,5 @@ export async function getCampaign(orgId: string, id: string, page = 1) {
 
 /** Quantos contatos receberiam hoje (para rascunho e agendada). */
 export async function estimateAudience(orgId: string, audience: unknown) {
-  return (await audienceIds(createAdminClient(), orgId, audienceOf(audience))).length;
+  return audienceSize(createAdminClient(), orgId, audienceOf(audience));
 }

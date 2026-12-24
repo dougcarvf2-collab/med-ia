@@ -156,3 +156,13 @@ Pedido do dono do produto: refazer só a página antes do login, com imagens, an
 - **Testes executados:** typecheck, 50 testes unitários e next build; página no Chromium em computador, tablet, celular, modo escuro, movimento reduzido e sem JavaScript.
 - **NÃO executados:** Safari e Firefox.
 - **Pendente (dono do produto):** depoimentos reais com autorização; aprovação da logo.
+
+## 2026-12-23 — Etiquetas do WhatsApp nas campanhas, ritmo do disparo e Quadro no menu
+Pedido do dono do produto: cinco melhorias; autorizada a entrega 1 ("Começar pela entrega 1").
+- **Criados:** connector/src/labels.ts, src/modules/whatsapp/labels.ts, supabase/migrations/0009_etiquetas_whatsapp.sql, supabase/tests/etiquetas_whatsapp.sql.
+- **Alterados:** connector/src/{session,types,connector.test}.ts; src/modules/whatsapp/{server,web}.ts; src/modules/campanhas (público por etiqueta do celular, intervalo de 30 a 60 s, só das 8h às 20h); telas de campanha; menu lateral, ícones e destaque do item ativo; docs/wiki 10, 11 e 13; roadmap.
+- **Correção:** contato com nome provisório ("WhatsApp 1234") não é mais cumprimentado como "WhatsApp".
+- **Preservado:** etiquetas do MED.IA em Contatos, na API oficial e na extensão; descadastro; teto de 200 por dia.
+- **Testes executados:** 53 testes unitários do site e 11 do conector, typecheck dos dois e next build; 8 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com WhatsApp **simulado** (etiquetas, público, disparo, noite, reinício, desconexão) e repetição dos roteiros do servidor e da extensão.
+- **NÃO executados:** etiquetas e listas de um número real; envio real.
+- **Pendente:** aplicar a migração 0009 em produção antes de publicar; teste com número reserva.

@@ -2,6 +2,7 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { labelsInput, saveLabels } from "./labels";
 import { syncInput, workerToken } from "./web";
 import { syncExtension } from "./web-sync";
 
@@ -19,6 +20,9 @@ export const workerInput = z.object({
   items: z.array(z.object({ org: z.string().uuid(), input: z.unknown() })).max(20),
 });
 
+/** O conector também manda as etiquetas do celular. */
+const workerSync = syncInput.extend({ labels: labelsInput.optional() });
+
 export function isWorker(header: string | null): boolean {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key || !header?.startsWith("Bearer ")) return false;
@@ -28,7 +32,7 @@ export function isWorker(header: string | null): boolean {
 }
 
 async function syncOne(db: Admin, worker: string, org: string, raw: unknown, drain: boolean) {
-  const parsed = syncInput.safeParse(raw);
+  const parsed = workerSync.safeParse(raw);
   if (!parsed.success) return { error: "bad_request" as const };
   const { data: conn, error } = await db
     .from("whatsapp_web_connections")
@@ -43,7 +47,8 @@ async function syncOne(db: Admin, worker: string, org: string, raw: unknown, dra
   if (!conn) return { error: "lease_lost" as const };
   if (!conn.paired_at && parsed.data.state !== "conectado") return { state: "aguardando", outbox: [] };
 
-  const { state, outbox } = await syncExtension(db, conn, parsed.data, { outbox: !drain });
+  const { labels, ...input } = parsed.data;
+  const { state, outbox } = await syncExtension(db, conn, input, { outbox: !drain });
   if (!conn.paired_at && state === "conectado") {
     const { error: pairError } = await db
       .from("whatsapp_web_connections")
@@ -52,7 +57,9 @@ async function syncOne(db: Admin, worker: string, org: string, raw: unknown, dra
       .is("stop_requested_at", null);
     if (pairError) throw new Error("pair_save_failed");
   }
-  return { state, outbox };
+  // Falha nas etiquetas não segura as mensagens: o conector manda a foto de novo depois.
+  if (!labels) return { state, outbox };
+  return { state, outbox, labels: state === "conectado" && (await saveLabels(db, org, labels)) };
 }
 
 export async function syncWorker(db: Admin, input: z.infer<typeof workerInput>) {

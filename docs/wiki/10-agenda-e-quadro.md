@@ -14,7 +14,7 @@ Pedido do dono do produto: ver o sistema com dados, a agenda e um quadro kanban 
 ## Quadro de contatos (`/contatos/quadro`)
 - Colunas por situação (Novo, Em atendimento, Agendado, Paciente, Inativo). Arraste o cartão no computador ou use "Mover para" no celular; a mudança grava no histórico do contato.
 - Filtros: etiqueta (chips), busca por nome ou telefone e origem. Mostra os 300 contatos mais recentes que atendem aos filtros.
-- Botão Lista | Quadro no topo de Contatos.
+- Item **Quadro** no menu lateral e botão Lista | Quadro no topo de Contatos.
 
 ## Dados de demonstração
 `supabase/seed/demo_clinica_exemplo.sql` (fictícios, só administrativos): 26 contatos, 6 etiquetas, 11 conversas e 29 horários na Clínica Exemplo. Telefones começam com `5581990000`; o próprio arquivo traz o comando para remover tudo.

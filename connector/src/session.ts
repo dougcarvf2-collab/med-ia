@@ -12,14 +12,20 @@ import {
 import { SessionStore } from "./auth.ts";
 import { LeaseLost, type Api } from "./api.ts";
 import type { Vault } from "./crypto.ts";
+import { LabelBook } from "./labels.ts";
 import { ignoreJid, isPerson, phoneOfUser, statusOf, toSyncMessage } from "./messages.ts";
-import { log, type OutboxItem, type OutStatus, type SendResult, type StatusChange, type SyncItem, type SyncMessage, type SyncReply } from "./types.ts";
+import { log, type OutboxItem, type OutStatus, type SendResult, type StatusChange, type SyncItem, type SyncLabel, type SyncMessage, type SyncReply } from "./types.ts";
 
 /** Queda curta não vira "desconectado" na tela. */
 const DOWN_GRACE_MS = 15_000;
 const SEND_TIMEOUT_MS = 30_000;
 /** Mensagens que chegaram com o conector parado: no máximo 3 dias, como na extensão. */
 const MAX_AGE_S = 3 * 86_400;
+/** Várias mudanças de etiqueta seguidas viram uma troca só. */
+const LABELS_DELAY_MS = 1_500;
+const LABELS_RETRY_MS = 60_000;
+/** Partes do WhatsApp que trazem etiquetas e nomes da agenda (com o telefone de quem aparece só por código). */
+const LABEL_SOURCES = ["critical_unblock_low", "regular_high", "regular_low", "regular"] as const;
 const VERSION_TTL_MS = 6 * 3_600_000;
 
 type Queue = { results: SendResult[]; messages: SyncMessage[]; statuses: StatusChange[] };
@@ -70,6 +76,11 @@ export class Session {
   private oneByOne = false;
   private pendingSaved = false;
   private reported = "";
+  private book = new LabelBook();
+  private labelsKnown = false; // já lidas alguma vez nesta conexão
+  private labels: SyncLabel[] | null = null; // foto pronta para o site
+  private labelsAt = 0; // não antes disto
+  private labelsTimer: NodeJS.Timeout | null = null;
   lastSync = 0;
 
   constructor(org: string, paired: boolean, deps: Deps) {
@@ -87,6 +98,11 @@ export class Session {
       if (queue) {
         for (const k of ["results", "messages", "statuses"] as const) (this.queue[k] as unknown[]).unshift(...queue[k]);
         this.pendingSaved = true;
+      }
+      const { book } = await this.store.read("labels", ["book"]);
+      if (book) {
+        this.book.restore(book as ReturnType<LabelBook["save"]>);
+        this.labelsKnown = true;
       }
       await this.connect();
     } catch (e) {
@@ -107,6 +123,9 @@ export class Session {
     // Clínica conectada sem sessão legível (a chave do servidor mudou): precisa de nova leitura.
     if (!saved && this.paired) return void this.finish("encerrado");
     const creds = saved ?? initAuthCreds();
+    // Etiquetas nunca lidas: esquece até onde já leu, para o WhatsApp mandar todas e não só as mudanças.
+    if (saved && !this.labelsKnown)
+      await this.store.keys.set({ "app-state-sync-version": Object.fromEntries(LABEL_SOURCES.map((n) => [n, null])) });
     const v = await waVersion(this.deps.socketOptions ?? {});
     if (this.closed || gen !== this.generation) return;
     const sock = (this.deps.connect ?? makeWASocket)({
@@ -157,6 +176,9 @@ export class Session {
         this.phone = phoneOfUser(sock.user?.id);
         log("open", this.org);
         this.deps.onWork();
+        if (this.book.dirty) this.labelsChanged();
+        // Logo depois do QR code a chave ainda não chegou; a biblioteca repete sozinha quando ela chega.
+        if (!this.labelsKnown) sock.resyncAppState(LABEL_SOURCES, true).catch(() => log("labels_failed", this.org));
       }
       if (u.connection === "close") {
         const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
@@ -167,6 +189,7 @@ export class Session {
         this.afterClose(code, Boolean(creds.me));
       }
     });
+    this.listenLabels(sock, mine);
     sock.ev.on("messages.upsert", ({ messages }) => {
       if (mine()) for (const m of messages) this.receive(sock, m).catch(() => log("message_failed", this.org));
     });
@@ -179,6 +202,70 @@ export class Session {
         else this.add("statuses", { waId: key.id, status });
       }
     });
+  }
+
+  /* ---------- Etiquetas ---------- */
+
+  private listenLabels(sock: WASocket, mine: () => boolean) {
+    sock.ev.on("labels.edit", (l) => {
+      if (!mine()) return;
+      this.book.edit(l);
+      this.labelsChanged();
+    });
+    sock.ev.on("labels.association", ({ type, association }) => {
+      if (mine() && this.book.associate(type, association)) this.labelsChanged();
+    });
+    sock.ev.on("contacts.upsert", (list) => {
+      if (mine() && list.filter((c) => this.book.contact(c)).length) this.labelsChanged();
+    });
+    sock.ev.on("lid-mapping.update", () => {
+      if (mine() && this.book.unresolved) this.labelsChanged();
+    });
+  }
+  private labelsChanged(ms = LABELS_DELAY_MS) {
+    if (this.labelsTimer || this.closed) return;
+    this.labelsTimer = setTimeout(() => {
+      this.labelsTimer = null;
+      this.prepareLabels().catch((e) => {
+        if (e instanceof LeaseLost) return this.close();
+        log("labels_failed", this.org);
+        this.labelsChanged(LABELS_RETRY_MS);
+      });
+    }, ms);
+  }
+  private async prepareLabels() {
+    const sock = this.sock;
+    if (!sock || this.closed) return; // ao reconectar, tenta de novo
+    this.book.dirty = true;
+    await this.saveLabels();
+    const labels = await this.book.snapshot((lids) => sock.signalRepository.lidMapping.getPNsForLIDs(lids));
+    if (this.closed) return;
+    this.labels = labels;
+    this.labelsAt = 0;
+    this.deps.onWork();
+  }
+  private async saveLabels() {
+    await this.store.write("labels", "book", this.book.save());
+    this.labelsKnown = true;
+  }
+  private get labelsDue() {
+    // Só para clínica que o site já dá como conectada, e sem mensagem esperando.
+    return !!this.labels && this.open && this.reported === "conectado" && !this.backlog && Date.now() >= this.labelsAt;
+  }
+  private async labelsAnswered(sent: SyncLabel[], reply: SyncReply | undefined) {
+    if (!reply || "error" in reply || !reply.labels) {
+      if (reply && "error" in reply && reply.error === "bad_request") {
+        log("labels_refused", this.org);
+        this.labels = null;
+      }
+      this.labelsAt = Date.now() + LABELS_RETRY_MS;
+      return;
+    }
+    if (this.labels !== sent) return; // mudou de novo no meio da troca
+    this.labels = null;
+    if (this.labelsTimer) return;
+    this.book.dirty = false;
+    await this.saveLabels().catch(() => log("labels_failed", this.org));
   }
 
   private afterClose(code: number | undefined, paired: boolean) {
@@ -262,7 +349,7 @@ export class Session {
     if (!this.open && this.downSince && Date.now() - this.downSince < DOWN_GRACE_MS) return false;
     if (!this.everOpen && !this.downSince) return false;
     if (this.state !== this.reported || Date.now() - this.lastSync > heartbeatMs) return true;
-    if (this.queue.results.length) return true;
+    if (this.queue.results.length || this.labelsDue) return true;
     return this.open && (hasWork || this.queue.messages.length + this.queue.statuses.length > 0);
   }
   batch(): SyncItem {
@@ -281,7 +368,7 @@ export class Session {
         statuses: on ? q.statuses.slice(0, 100) : [],
       };
     }
-    return { org: this.org, input: { state: this.state, phone: this.phone, ...part } };
+    return { org: this.org, input: { state: this.state, phone: this.phone, ...part, ...(this.labelsDue ? { labels: this.labels! } : {}) } };
   }
   private drop(sent: SyncItem) {
     for (const k of ["results", "messages", "statuses"] as const) this.queue[k].splice(0, sent.input[k].length);
@@ -291,6 +378,7 @@ export class Session {
   }
 
   async handle(sent: SyncItem, reply: SyncReply | undefined) {
+    if (sent.input.labels) await this.labelsAnswered(sent.input.labels, reply);
     if (!reply || "error" in reply) {
       if (reply?.error === "lease_lost") return this.close();
       this.failures++;
@@ -343,6 +431,7 @@ export class Session {
   private stop() {
     this.closed = true;
     if (this.retry) clearTimeout(this.retry);
+    if (this.labelsTimer) clearTimeout(this.labelsTimer);
     this.sock = null;
     this.open = false;
   }
@@ -361,6 +450,7 @@ export class Session {
   idle = () => this.chain;
   async shutdown() {
     await this.savePending();
+    if (this.labelsTimer) await this.saveLabels().catch(noop);
     const saving = this.saving;
     this.close();
     await saving;

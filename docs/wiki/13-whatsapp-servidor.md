@@ -9,6 +9,14 @@ A clínica lê um QR code em **Configurações › WhatsApp Web** e a conexão f
 
 Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os mesmos da extensão: o conector chama `/api/whatsapp/servidor/sincronizar`, que usa `syncExtension`. Conversas antigas do celular não são importadas.
 
+## Etiquetas do WhatsApp
+- O conector lê as etiquetas do WhatsApp Business e as listas do WhatsApp comum, com quem está em cada uma. Só leitura: nada volta para o celular. Em **Campanhas › Nova campanha** elas substituem as etiquetas do MED.IA (que continuam em Contatos e nas campanhas pela API oficial ou pela extensão).
+- Na primeira conexão pede tudo; depois recebe só as mudanças. A cada mudança manda ao site a foto completa, que é trocada de uma vez (`replace_whatsapp_labels`). Sem confirmação do site, insiste a cada minuto. Uma falha nas etiquetas não segura mensagens.
+- Listas automáticas (não lidas, grupos) e grupos ficam de fora. Conversa sem telefone informado pelo WhatsApp é contada na tela e não recebe.
+- Quem está etiquetado só vira contato quando a campanha começa. A agenda do celular não é guardada: só o nome de quem tem etiqueta.
+- As etiquetas são apagadas ao desconectar ou trocar de número. Campanha agendada com etiqueta de uma conexão anterior não envia para ninguém: crie outra.
+- Código: `connector/src/labels.ts`, `src/modules/whatsapp/labels.ts`. Banco: `0009_etiquetas_whatsapp.sql`, teste `supabase/tests/etiquetas_whatsapp.sql`.
+
 ## Regras
 - **Um processo por número.** A trava (`lease_worker`, `lease_until`, 60 s) é renovada a cada 3 s. Só quem tem a trava lê ou grava a sessão. Numa publicação, o processo antigo termina os envios, entrega o que recebeu e solta a trava; o novo assume em segundos.
 - Queda de conexão: reconecta sozinho, com espera crescente até 1 minuto. As respostas ficam na fila até 12 horas.

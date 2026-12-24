@@ -13,6 +13,8 @@ import {
   audienceOf,
   renderBody,
 } from "@/modules/campanhas/schema";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { Alert } from "@/shared/ui/alert";
 import { Badge, TagBadge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -51,11 +53,12 @@ export default async function CampaignPage({
   if (!data) notFound();
   const { campaign: c, recipients, recipientsTotal, delivered, read } = data;
   const editable = c.status === "rascunho" || c.status === "agendada";
-  const [estimate, tags] = await Promise.all([
+  const aud = audienceOf(c.audience);
+  const [estimate, tags, labels] = await Promise.all([
     editable ? estimateAudience(s.org.id, c.audience) : Promise.resolve(null),
     listTags(s.org.id),
+    aud.labelIds ? listLabels(createAdminClient(), s.org.id) : [],
   ]);
-  const aud = audienceOf(c.audience);
   const tagNames = tags.filter((t) => aud.tagIds?.includes(t.id));
   const pages = Math.max(1, Math.ceil(recipientsTotal / RECIPIENTS_PAGE));
   const pct = (n: number) => (c.sent ? Math.round((n / c.sent) * 100) : 0);
@@ -109,8 +112,8 @@ export default async function CampaignPage({
 
       {c.channel === "web" && c.status === "enviando" && (
         <Alert tone="ok" role="status">
-          Enviando uma mensagem a cada 30 segundos, até 200 por dia. Se o WhatsApp da clínica desconectar, o envio
-          para e continua de onde parou.
+          Enviando uma mensagem a cada 30 a 60 segundos, até 200 por dia{c.day_only ? ", das 8h às 20h" : ""}. Se o
+          WhatsApp da clínica desconectar, o envio para e continua de onde parou.
         </Alert>
       )}
 
@@ -195,6 +198,16 @@ export default async function CampaignPage({
             <CardHeader title="Público" description="Quem pediu para não receber fica sempre de fora." />
             <CardContent className="gap-3">
               <p>{aud.statuses?.length ? aud.statuses.map((k) => STATUS_LABEL[k]).join(", ") : "Todas as situações"}</p>
+              {aud.labelIds && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span>No WhatsApp:</span>
+                  {aud.labelIds.map((id) => (
+                    <TagBadge key={id} color="gray">
+                      {labels.find((l) => l.id === id)?.name ?? "Etiqueta que não existe mais"}
+                    </TagBadge>
+                  ))}
+                </div>
+              )}
               {tagNames.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {tagNames.map((t) => (

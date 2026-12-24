@@ -11,9 +11,16 @@ export const ONLINE_MS = 60_000;
 export const PAIR_MINUTES = 10;
 /** Por quanto tempo a tela oferece QR code antes de pedir um novo clique. */
 export const QR_MINUTES = 5;
-/** Uma mensagem de campanha por vez, com intervalo e teto diário, para não sobrecarregar o número. */
+/** Uma mensagem de campanha por vez, com intervalo variável e teto diário, para não sobrecarregar o número. */
 export const CAMPAIGN_INTERVAL_MS = 30_000;
+export const CAMPAIGN_JITTER_MS = 30_000;
 export const CAMPAIGN_DAILY_LIMIT = 200;
+
+/** Horário em que campanha com "só de dia" pode sair: das 8h às 20h, em Brasília. */
+export function daytime(now: Date): boolean {
+  const h = Number(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
+  return h >= 8 && h < 20;
+}
 
 export const hashSecret = (v: string) => createHash("sha256").update(v, "utf8").digest("hex");
 export const newToken = () => randomBytes(32).toString("base64url");
