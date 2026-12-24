@@ -29,7 +29,7 @@ Inter. Título de página 24/32 600 · título de card 16/24 600 · corpo 14/20 
 Grade de 4px. Raios: 10 (botões, campos), 14 (cards), total (selos, filtros, avatares). Cards com borda e sombra mínima; sombra maior só no que flutua.
 
 ## Componentes (`src/shared/ui/`)
-Button, Badge, TagBadge, Card, Input, Textarea, NativeSelect, SearchInput, FormField, Form, Table, Alert, Avatar, Progress, DropdownMenu, Logo, Shell; em `page-parts.tsx`: PageHeader, StatCard, EmptyState, Segmented, FilterChips, Pager. O selo de situação do contato (StatusBadge) fica em `src/modules/crm/ui/contact-fields.tsx`.
+Button, Badge, TagBadge, Card, Input, Textarea, NativeSelect, SearchInput, FormField, Form, Table, Alert, Avatar, Progress, DropdownMenu, Logo (`onDark` em fundo escuro), Shell; em `page-parts.tsx`: PageHeader, StatCard, EmptyState, Segmented, FilterChips, Pager. O selo de situação do contato (StatusBadge) fica em `src/modules/crm/ui/contact-fields.tsx`.
 
 ## Regras
 Um botão primário por área. Estado nunca só por cor. Selo "SDR IA" em tudo o que a IA escreveu.

@@ -157,6 +157,14 @@ Pedido do dono do produto: refazer só a página antes do login, com imagens, an
 - **NÃO executados:** Safari e Firefox.
 - **Pendente (dono do produto):** depoimentos reais com autorização; aprovação da logo.
 
+## 2026-12-23 — Logo e favicon no sistema interno
+Pedido do dono do produto: levar a identidade visual (logo e favicon) para a parte interna do sistema.
+- **Alterados:** src/shared/ui/logo.tsx (passa a ter a logo nova; o símbolo anterior sai), shell.tsx e auth-layout.tsx (versão para fundo escuro), src/app/_home/brand-logo.tsx (reaproveita a mesma logo), src/app/page.tsx (o favicon deixa de ser só desta página).
+- **Criados:** src/app/{favicon.ico,icon.svg,apple-icon.png}, usados em todas as páginas.
+- **Preservado:** cores, menu, textos e regras de negócio; ícone da extensão do Chrome.
+- **Testes executados:** typecheck, 51 testes unitários e next build; 13 telas no Chromium em computador, e login, painel e admin em celular e modo escuro, com dados fictícios.
+- **NÃO executados:** Safari, Firefox e atalho na tela inicial de um celular real.
+
 ## 2026-12-23 — Etiquetas do WhatsApp nas campanhas, ritmo do disparo e Quadro no menu
 Pedido do dono do produto: cinco melhorias; autorizada a entrega 1 ("Começar pela entrega 1").
 - **Criados:** connector/src/labels.ts, src/modules/whatsapp/labels.ts, supabase/migrations/0009_etiquetas_whatsapp.sql, supabase/tests/etiquetas_whatsapp.sql.

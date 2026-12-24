@@ -29,7 +29,7 @@ export function Shell({
 }) {
   const sidebar = (
     <>
-      <Logo className="px-2 pb-4 text-sidebar-strong" markClassName="bg-sidebar-primary text-[#0a2f33]" />
+      <Logo onDark className="mx-2 mb-4 shrink-0 self-start" />
       <div className="mb-3 flex items-center gap-3 rounded-lg border border-sidebar-border px-3 py-2.5">
         <Building2 className="size-4.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
         <span className="flex min-w-0 flex-col leading-4">
