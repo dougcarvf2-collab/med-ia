@@ -88,7 +88,7 @@ export const MODELS: Record<string, { about: string; rule: RuleDraft & { name: s
     },
   },
   situacao: {
-    about: "Avisa quando a equipe move o contato no quadro.",
+    about: "Avisa quem passa para Em atendimento, inclusive quem acabou de escrever pela primeira vez.",
     rule: {
       name: "Em atendimento",
       kind: "status",

@@ -157,7 +157,7 @@ const NOTE: Record<RuleKind, string> = {
   agendamento:
     "Espera 1 minuto e confere se o horário continua assim, para dar tempo de corrigir um clique errado. Sai das 8h às 20h; o que muda de noite sai de manhã.",
   status:
-    "Vale para mudança feita pela equipe, no quadro ou na ficha. Espera 1 minuto e confere de novo. Uma vez por dia para cada pessoa, das 8h às 20h.",
+    "Vale para mudança feita pela equipe e pelo próprio sistema: quem é Novo ou Inativo e escreve passa para Em atendimento, horário marcado passa para Agendado e horário concluído passa para Paciente. Espera 1 minuto e confere de novo. Uma vez por dia para cada pessoa, das 8h às 20h.",
   etiqueta: "Só quem ganhar a etiqueta depois que a automação for ligada, uma vez por pessoa, das 8h às 20h.",
   sem_resposta:
     "Conta a partir da última mensagem da clínica em uma conversa aberta. Não vale para quem já tem horário marcado. Sai das 8h às 20h.",

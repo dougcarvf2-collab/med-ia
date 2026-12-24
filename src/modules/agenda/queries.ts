@@ -11,6 +11,8 @@ export type Appointment = {
   notes: string | null;
   contact: { id: string; name: string; phone: string };
   professional: string | null;
+  /** Respondeu ao lembrete que quer outro horário. */
+  wantsChange: boolean;
 };
 
 /** Horários de um intervalo de dias. O RLS já limita à clínica; o filtro usa o índice (clínica, início). */
@@ -19,7 +21,7 @@ export async function listAppointments(orgId: string, from: string, days: number
   const { start, end } = dayRange(from, days);
   const { data, error } = await supabase
     .from("appointments")
-    .select("id,starts_at,duration_min,kind,status,notes,professional_id,contacts(id,name,phone)")
+    .select("id,starts_at,duration_min,kind,status,notes,professional_id,contacts(id,name,phone),appointment_reminders(starts_at,answer)")
     .eq("organization_id", orgId)
     .gte("starts_at", start)
     .lt("starts_at", end)
@@ -42,6 +44,9 @@ export async function listAppointments(orgId: string, from: string, days: number
     notes: a.notes,
     contact: a.contacts as unknown as Appointment["contact"],
     professional: a.professional_id ? (names.get(a.professional_id) ?? null) : null,
+    wantsChange:
+      a.status === "agendado" &&
+      a.appointment_reminders.some((r) => r.answer === "remarcar" && Date.parse(r.starts_at) === Date.parse(a.starts_at)),
   }));
 }
 
