@@ -100,6 +100,75 @@ export async function sendReply(_: FormState, form: FormData): Promise<FormState
   return failure ? { error: `A Meta recusou o envio: ${failure}` } : { ok: undefined };
 }
 
+/** Data e hora do formulário, no horário de Brasília. */
+const scheduleInput = z
+  .object({
+    body: z.string().trim().min(1, "Escreva a mensagem.").max(4096, "Mensagem longa demais."),
+    at: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, "Escolha o dia e a hora do envio.")
+      .transform((v) => new Date(`${v.slice(0, 16)}:00-03:00`)),
+  })
+  .refine((v) => !Number.isNaN(v.at.getTime()), "Data ou hora inválida.")
+  .refine((v) => v.at.getTime() > Date.now(), "Esse horário já passou. Escolha outro.")
+  .refine((v) => v.at.getTime() < Date.now() + 366 * 86_400_000, "Agende para no máximo um ano à frente.");
+
+/** Agenda uma mensagem na conversa ou, com `scheduled`, muda uma que ainda não saiu. O conector envia na hora marcada. */
+export async function scheduleMessage(_: FormState, form: FormData): Promise<FormState> {
+  const s = await requireOrgSession("inbox:reply");
+  const parsed = scheduleInput.safeParse({ body: form.get("body"), at: form.get("at") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const id = uuid.safeParse(form.get("id"));
+  if (!id.success) return { error: "Conversa não encontrada." };
+  const row = { body: parsed.data.body, send_at: parsed.data.at.toISOString() };
+  const admin = createAdminClient();
+
+  if (form.get("scheduled")) {
+    const which = uuid.safeParse(form.get("scheduled"));
+    if (!which.success) return { error: "Mensagem agendada não encontrada." };
+    const { data, error } = await admin
+      .from("scheduled_messages")
+      .update({ ...row, status: "agendada" })
+      .eq("organization_id", s.org.id)
+      .eq("id", which.data)
+      .in("status", ["agendada", "falhou"])
+      .select("id");
+    if (error || !data.length) return { error: "Essa mensagem já saiu ou foi cancelada." };
+  } else {
+    // Leitura com a sessão do usuário: o RLS garante que a conversa é da clínica dele.
+    const supabase = await createClient();
+    const { data: conv } = await supabase
+      .from("conversations")
+      .select("id,status")
+      .eq("organization_id", s.org.id)
+      .eq("id", id.data)
+      .maybeSingle();
+    if (!conv) return { error: "Conversa não encontrada." };
+    if (conv.status !== "open") return { error: "Reabra a conversa para agendar." };
+    if ((await whatsappChannel(admin, s.org.id)).channel !== "web")
+      return { error: "O agendamento funciona com o WhatsApp conectado por QR code ou pela extensão." };
+    const { error } = await admin
+      .from("scheduled_messages")
+      .insert({ ...row, organization_id: s.org.id, conversation_id: conv.id, created_by: s.userId });
+    if (error) return { error: "Não foi possível agendar. Tente de novo." };
+  }
+  done();
+  return { ok: undefined };
+}
+
+export async function cancelScheduled(form: FormData) {
+  const s = await requireOrgSession("inbox:reply");
+  const id = uuid.safeParse(form.get("scheduled"));
+  if (!id.success) return;
+  await createAdminClient()
+    .from("scheduled_messages")
+    .update({ status: "cancelada" })
+    .eq("organization_id", s.org.id)
+    .eq("id", id.data)
+    .in("status", ["agendada", "falhou"]);
+  done();
+}
+
 async function updateConversation(orgId: string, id: string, patch: Record<string, unknown>) {
   const supabase = await createClient();
   const { data, error } = await supabase

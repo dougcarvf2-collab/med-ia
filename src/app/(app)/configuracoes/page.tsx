@@ -3,6 +3,9 @@ import { requireOrgSession } from "@/core/auth/session";
 import { renameOrganization } from "@/core/organizations/actions";
 import { can } from "@/core/permissions";
 import { siteUrl } from "@/core/site-url";
+import { assistantSettings, monthUsage } from "@/modules/ai-engine/queries";
+import { aiReady } from "@/modules/ai-engine/runner";
+import { AssistantCard } from "@/modules/ai-engine/ui";
 import { disconnectWhatsApp, saveWhatsAppAccount } from "@/modules/atendimento/actions";
 import { whatsappAccount } from "@/modules/atendimento/queries";
 import { WhatsAppWebCard } from "@/modules/atendimento/ui/whatsapp-web-card";
@@ -22,15 +25,18 @@ export const metadata: Metadata = { title: "Configurações" };
 export default async function SettingsPage() {
   const s = await requireOrgSession("settings:edit");
   const manageWa = can(s.role, "whatsapp:manage");
-  const [wa, base, { web }] = await Promise.all([
+  const db = createAdminClient();
+  const [wa, base, { web }, assistant, usage] = await Promise.all([
     whatsappAccount(s.org.id),
     siteUrl(),
-    whatsappChannel(createAdminClient(), s.org.id),
+    whatsappChannel(db, s.org.id),
+    assistantSettings(db, s.org.id),
+    monthUsage(db, s.org.id),
   ]);
   const paired = Boolean(web?.paired_at);
   return (
     <div className="flex w-full max-w-3xl flex-col gap-5">
-      <PageHeader title="Configurações" description="Dados da clínica e conexão do WhatsApp." />
+      <PageHeader title="Configurações" description="Dados da clínica, conexão do WhatsApp e assistente virtual." />
       <Card>
         <CardHeader
           title="Clínica"
@@ -43,6 +49,7 @@ export default async function SettingsPage() {
         </CardContent>
       </Card>
       {manageWa && <WhatsAppWebCard web={web} />}
+      {can(s.role, "ai:manage") && <AssistantCard settings={assistant} ready={aiReady()} usage={usage} />}
       {manageWa && (
         <Card>
           <details open={Boolean(wa) && !paired}>

@@ -37,9 +37,10 @@ export function normalizePhone(input: string): string | null {
   return d;
 }
 
-/** "5511999990000" → "(11) 99999-0000" */
+/** "5511999990000" → "(11) 99999-0000"; de fora do Brasil, "+14155550100". */
 export function formatPhone(stored: string): string {
-  const local = stored.startsWith("55") ? stored.slice(2) : stored;
+  if (!/^55\d{10,11}$/.test(stored)) return `+${stored}`;
+  const local = stored.slice(2);
   const ddd = local.slice(0, 2);
   const n = local.slice(2);
   if (n.length === 9) return `(${ddd}) ${n.slice(0, 5)}-${n.slice(5)}`;

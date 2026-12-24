@@ -3,7 +3,7 @@ import { syncInput } from "@/modules/whatsapp/web";
 import { connectionByToken, syncExtension } from "@/modules/whatsapp/web-sync";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /** Troca periódica com a extensão do WhatsApp Web. Só com o token recebido na conexão. */
 export async function POST(req: Request) {

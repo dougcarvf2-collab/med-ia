@@ -1,5 +1,5 @@
 import type { Contact, Label, LabelAssociation, LIDMapping } from "@whiskeysockets/baileys";
-import { isPerson, phoneOfUser } from "./messages.ts";
+import { isPerson, phoneOfUser, plain } from "./messages.ts";
 import type { SyncLabel } from "./types.ts";
 
 type Saved = { labels: Record<string, string>; chats: Record<string, string[]>; names: Record<string, string>; dirty: boolean };
@@ -9,8 +9,6 @@ const KINDS = [0, 3, 4, 5];
 /** Limites do site (labelsInput em src/modules/whatsapp/labels.ts). */
 const MAX_LABELS = 200;
 const MAX_PEOPLE = 10_000;
-
-const plain = (jid: string) => jid.replace(/:\d+@/, "@");
 
 /** Etiquetas (WhatsApp Business) e listas (WhatsApp comum) do celular, com quem está em cada uma. */
 export class LabelBook {
@@ -72,6 +70,9 @@ export class LabelBook {
     if (used) this.dirty = true;
     return used;
   }
+
+  /** Nome na agenda do celular, se já chegou nesta conexão. */
+  nameOf = (jid: string | null | undefined) => (jid ? this.names.get(plain(jid)) : undefined);
 
   /** Foto completa para o site. O WhatsApp às vezes identifica a conversa por um código interno (@lid). */
   async snapshot(resolve: (lids: string[]) => Promise<LIDMapping[] | null>): Promise<SyncLabel[]> {

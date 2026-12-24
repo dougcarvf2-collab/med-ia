@@ -7,7 +7,15 @@ A clínica lê um QR code em **Configurações › WhatsApp Web** e a conexão f
 2. O conector (`connector/`, um Vercel Daemon) assume a clínica, grava o QR code e a tela mostra.
 3. Lido o QR code, o conector mantém a ligação, entrega o que chega ao site e envia o que está na fila.
 
-Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os mesmos da extensão: o conector chama `/api/whatsapp/servidor/sincronizar`, que usa `syncExtension`. Conversas antigas do celular não são importadas.
+Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os mesmos da extensão: o conector chama `/api/whatsapp/servidor/sincronizar`, que usa `syncExtension`.
+
+## Conversas que já estavam no celular
+- O WhatsApp só manda o passado **logo depois da leitura do QR code**. Número conectado antes desta versão: desconecte e leia de novo.
+- Entram conversas individuais dos últimos 90 dias, até 50 mensagens de cada e até 1.000 conversas por parte recebida. Sem mensagem há mais de 30 dias: entra em Concluídas. Grupos, status e a conversa consigo mesmo ficam de fora. Mídia aparece como aviso.
+- Nome do contato: agenda do celular, título da conversa, nome do perfil e, sem nenhum, "WhatsApp 1234" (trocado quando o nome aparece).
+- Mensagem mandada pelo celular também abre conversa e contato. A agenda inteira do celular não é importada: só quem tem conversa.
+- Repetir não duplica. Se o processo parar no meio, o que falta fica guardado, criptografado, e segue depois.
+- Código: `connector/src/history.ts`, `src/modules/whatsapp/history.ts`, `import_whatsapp_chats` (0010).
 
 ## Etiquetas do WhatsApp
 - O conector lê as etiquetas do WhatsApp Business e as listas do WhatsApp comum, com quem está em cada uma. Só leitura: nada volta para o celular. Em **Campanhas › Nova campanha** elas substituem as etiquetas do MED.IA (que continuam em Contatos e nas campanhas pela API oficial ou pela extensão).

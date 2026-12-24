@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { phoneVariants, statusAdvances, type InboundMessage, type StatusUpdate } from "./webhook";
+import { PROVISIONAL_NAME, contactName } from "./history";
 import { isOptOutReply } from "@/modules/campanhas/schema";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -33,24 +34,26 @@ export async function recordInbound(
   const variants = phoneVariants(m.from);
   let { data: contact } = await db
     .from("contacts")
-    .select("id,status,opt_out")
+    .select("id,name,status,opt_out")
     .eq("organization_id", org)
     .in("phone", variants)
     .limit(1)
     .maybeSingle();
+  const { name, provisional } = contactName(m.name, m.from);
+  if (contact && !provisional && PROVISIONAL_NAME.test(contact.name)) {
+    await db.from("contacts").update({ name }).eq("id", contact.id);
+  }
   if (!contact) {
-    const profile = m.name?.trim() ?? "";
-    const name = (profile.length >= 2 ? profile : `WhatsApp ${m.from.slice(-4)}`).slice(0, 120);
     const created = await db
       .from("contacts")
       .insert({ organization_id: org, name, phone: m.from, source: "whatsapp", created_by: null })
-      .select("id,status,opt_out")
+      .select("id,name,status,opt_out")
       .single();
     if (created.error) {
       // corrida com outro webhook do mesmo número
       const again = await db
         .from("contacts")
-        .select("id,status,opt_out")
+        .select("id,name,status,opt_out")
         .eq("organization_id", org)
         .in("phone", variants)
         .limit(1)
@@ -125,21 +128,48 @@ export async function recordInbound(
 
 /**
  * Mensagem que a equipe mandou pelo próprio celular ou WhatsApp Web, fora do MED.IA.
- * Entra no histórico só se o destinatário já é contato: conversa particular não vira cadastro.
+ * Pela extensão, só entra se o destinatário já é contato; pelo servidor (allChats), abre a conversa também.
  */
 export async function recordOutbound(
   db: Admin,
   org: string,
-  m: { waMessageId: string; to: string; at: Date; kind: "text" | "unsupported"; body: string; status: string },
+  m: {
+    waMessageId: string;
+    to: string;
+    name?: string | null;
+    at: Date;
+    kind: "text" | "unsupported";
+    body: string;
+    status: string;
+  },
+  allChats = false,
 ): Promise<"ok" | "duplicate" | "not_contact"> {
-  const { data: contact } = await db
-    .from("contacts")
-    .select("id")
-    .eq("organization_id", org)
-    .in("phone", phoneVariants(m.to))
-    .limit(1)
-    .maybeSingle();
-  if (!contact) return "not_contact";
+  const find = () =>
+    db
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", org)
+      .in("phone", phoneVariants(m.to))
+      .limit(1)
+      .maybeSingle();
+  let { data: contact } = await find();
+  const isNew = !contact;
+  if (!contact) {
+    if (!allChats) return "not_contact";
+    const { data } = await db
+      .from("contacts")
+      .insert({
+        organization_id: org,
+        name: contactName(m.name, m.to).name,
+        phone: m.to,
+        source: "whatsapp",
+        created_by: null,
+      })
+      .select("id")
+      .single();
+    contact = data ?? (await find()).data; // corrida com uma mensagem recebida do mesmo número
+    if (!contact) throw new Error("contact_upsert_failed");
+  }
 
   const at = m.at.toISOString();
   // Conversa aberta; senão, a mais recente.
@@ -154,7 +184,7 @@ export async function recordOutbound(
   if (!conv) {
     const created = await db
       .from("conversations")
-      .insert({ organization_id: org, contact_id: contact.id, status: "closed", last_message_at: at })
+      .insert({ organization_id: org, contact_id: contact.id, status: isNew ? "open" : "closed", last_message_at: at })
       .select("id,last_message_at")
       .single();
     conv = created.data;

@@ -166,3 +166,14 @@ Pedido do dono do produto: cinco melhorias; autorizada a entrega 1 ("Começar pe
 - **Testes executados:** 53 testes unitários do site e 11 do conector, typecheck dos dois e next build; 8 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com WhatsApp **simulado** (etiquetas, público, disparo, noite, reinício, desconexão) e repetição dos roteiros do servidor e da extensão.
 - **NÃO executados:** etiquetas e listas de um número real; envio real.
 - **Pendente:** aplicar a migração 0009 em produção antes de publicar; teste com número reserva.
+
+## 2026-12-24 — Conversas do celular, mensagem agendada e assistente do primeiro contato
+Pedido do dono do produto: Atendimento e Contatos refletirem o WhatsApp conectado, remover os dados de exemplo e finalizar o resto do plano (entregas 2 e 3).
+- **Criados:** connector/src/history.ts, src/modules/whatsapp/history.ts, src/modules/ai-engine/{first-contact,first-contact.test,runner,queries,actions}.ts e ui.tsx, src/modules/atendimento/ui/scheduled-list.tsx, src/shared/ui/keep-values.ts, supabase/migrations/0010_conversas_agendamento_assistente.sql, supabase/tests/conversas_agendamento_assistente.sql, supabase/seed/apagar_demo_clinica_exemplo.sql, docs/wiki/14-assistente-primeiro-contato.md.
+- **Alterados:** connector/src/{session,supervisor,labels,messages,types,connector.test}.ts; src/modules/whatsapp/{ingest,server,web,web-sync}.ts; Atendimento (agendar, assistente, "Mostrar mais conversas", data entre as mensagens); Configurações; permissões (ai:manage); formulários; telefone de fora do Brasil; docs/wiki 9 e 13; .env.example; package.json (@anthropic-ai/sdk).
+- **Mudança de regra:** pelo servidor, mensagem mandada pelo celular a quem não é contato agora abre conversa e contato. Pela extensão continua como antes.
+- **Correções:** a lista da equipe em "Transferir" vinha vazia (faltava o vínculo no banco); formulário recusado perdia o que a pessoa tinha escrito.
+- **Preservado:** API oficial, extensão, campanhas, etiquetas e ritmo de envio.
+- **Testes executados:** 60 testes unitários do site e 14 do conector, typecheck dos dois e next build; 9 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com WhatsApp e IA **simulados**, e repetição dos roteiros do servidor, das etiquetas e da extensão.
+- **NÃO executados:** importação e agendamento com número real; respostas da IA real.
+- **Pendente:** aplicar 0009 e 0010 e apagar os dados de exemplo em produção; nova leitura do QR code; chave da Anthropic e informações da clínica; aviso de privacidade.

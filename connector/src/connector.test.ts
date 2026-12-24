@@ -5,6 +5,7 @@ import { BufferJSON, generateSignalPubKey, initAuthCreds, type LabelAssociation,
 import { SessionStore } from "./auth.ts";
 import { LeaseLost, type Api, type Claim, type SaveItem } from "./api.ts";
 import { Vault, workerToken } from "./crypto.ts";
+import { PastChats } from "./history.ts";
 import { LabelBook } from "./labels.ts";
 import { contentOf, statusOf, toSyncMessage } from "./messages.ts";
 import { Supervisor } from "./supervisor.ts";
@@ -327,4 +328,83 @@ test("etiquetas chegam ao site, insistem em caso de falha e só mudam quando alg
   await sleep(100);
   assert.equal(got().length, 3);
   await next.shutdown();
+});
+
+const DAY = 86_400;
+const ago = (s: number) => Math.floor(Date.now() / 1000) - s;
+const past = (id: string, jid: string, at: number, body: string, o: object = {}) =>
+  ({ key: { id, remoteJid: jid, fromMe: false }, messageTimestamp: at, message: { conversation: body }, ...o }) as any;
+
+test("conversas antigas: nomes, código interno, limites e o que fica de fora", async () => {
+  const p = new PastChats();
+  p.add({
+    chats: [{ id: "777@lid", unreadCount: 3 }, { id: "558188887777@s.whatsapp.net", unreadCount: -1 }, { id: "1203@g.us" }] as any,
+    contacts: [{ id: "777@lid", notify: "Perfil" }, { id: "558188887777@s.whatsapp.net", notify: "Mari" }],
+    lidPnMappings: [{ lid: "777@lid", pn: "5581977776666@s.whatsapp.net" }],
+    messages: [
+      past("B", "777@lid", ago(DAY), "segunda", { key: { id: "B", remoteJid: "777@lid", fromMe: true }, status: 4 }),
+      past("A", "777@lid", ago(2 * DAY), "primeira"),
+      past("A", "777@lid", ago(2 * DAY), "primeira"),
+      past("V", "777@lid", ago(100 * DAY), "velha demais"),
+      past("G", "1203@g.us", ago(DAY), "grupo"),
+      past("E", "5581999990000@s.whatsapp.net", ago(DAY), "nota para mim"),
+      past("M", "13135550002@s.whatsapp.net", ago(DAY), "Meta AI"),
+      past("S", "888@lid", ago(DAY), "sem telefone"),
+      ...Array.from({ length: 120 }, (_, i) => past(`N${i}`, "558188887777@s.whatsapp.net", ago(3 * DAY) + i, `n${i}`)),
+    ],
+  });
+  const chats = await p.take("5581999990000", async () => null, (j) => (j.startsWith("5581977776666") ? "Agenda" : undefined));
+  assert.deepEqual(chats.map((c) => [c.phone, c.name, c.unread, c.messages.length]), [
+    ["5581977776666", "Agenda", 3, 2],
+    ["558188887777", "Mari", 1, 50],
+  ]);
+  assert.deepEqual(chats[0].messages.map((m) => [m.text, m.fromMe, m.status]), [["primeira", false, null], ["segunda", true, "read"]]);
+  assert.equal(chats[1].messages.at(-1)!.text, "n119");
+  assert.deepEqual(await p.take(null, async () => null, () => undefined), [], "não entrega duas vezes");
+});
+
+test("conversas antigas chegam em partes, insistem e sobrevivem à troca de processo", async () => {
+  const { api, wa, sup, sock } = await setup();
+  let accept = false;
+  api.reply = (i) => ({ state: i.input.state, outbox: [], ...(i.input.chats ? { chats: accept } : {}) });
+  const got = () => api.calls.synced.flatMap((s) => (s.input.chats ? [s.input.chats.length] : []));
+  assert.ok(sock.config.shouldSyncHistoryMessage({ syncType: 3 }) && !sock.config.shouldSyncHistoryMessage({ syncType: 2 }));
+  sock.config.auth.creds.me = { id: "5581999990000:7@s.whatsapp.net" };
+  sock.emit("creds.update", {});
+  open(sock);
+  await until(() => api.calls.synced.length === 1);
+  sock.emit("messaging-history.set", {
+    chats: [],
+    contacts: [],
+    messages: Array.from({ length: 60 }, (_, i) => past(`H${i}`, `5581900001${100 + i}@s.whatsapp.net`, ago(DAY + i), "oi")),
+  });
+  await until(() => got().length === 1, 12_000);
+  assert.deepEqual(got(), [10]);
+  await sup.tick();
+  await sleep(100);
+  assert.equal(got().length, 1, "site recusou: espera antes de insistir");
+  await sup.shutdown();
+  assert.equal([...api.rows.keys()].filter((k) => k.includes("|history|")).length, 2);
+  assert.ok(![...api.rows.values()].join().includes("55819"), "guardadas sem nada legível");
+
+  accept = true;
+  const next = new Supervisor({ api, vault: new Vault("segredo"), connect: wa.connect, socketOptions: { version: [2, 3000, 1] } });
+  await next.tick();
+  await until(() => wa.socks.length === 2);
+  open(wa.socks[1]);
+  await until(() => got().length === 7, 12_000);
+  await until(() => ![...api.rows.keys()].some((k) => k.includes("|history|")));
+  await next.shutdown();
+});
+
+test("nome da agenda vale mais que o do perfil; conversa consigo mesmo fica de fora", async () => {
+  const { api, sup, sock } = await setup();
+  open(sock);
+  sock.emit("contacts.upsert", [{ id: "558188887777@s.whatsapp.net", name: "Maria da Agenda" }]);
+  sock.emit("messages.upsert", { type: "notify", messages: [text("L1", "oi"), text("L2", "nota", { remoteJid: "5581999990000@s.whatsapp.net", fromMe: true }), text("L3", "olá", { fromMe: true })] });
+  const got = () => api.calls.synced.flatMap((s) => s.input.messages);
+  await until(() => got().length >= 2);
+  await sleep(500);
+  assert.deepEqual(got().map((m) => [m.waId, m.name]), [["L1", "Maria da Agenda"], ["L3", "Maria da Agenda"]]);
+  await sup.shutdown();
 });

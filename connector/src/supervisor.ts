@@ -121,7 +121,7 @@ export class Supervisor {
       await Promise.all(group.map((s, n) => s.handle(items[n], replies?.[s.org])));
       for (const s of group) {
         this.work.set(s.org, false);
-        if (replies && s.backlog && !s.isClosed) this.poke();
+        if (replies && s.more && !s.isClosed) this.poke();
       }
     }
   }

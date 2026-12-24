@@ -87,6 +87,7 @@ export function WhatsAppWebCard({ web }: { web: WebConnection | null }) {
                 Toque em <strong>Aparelhos conectados</strong> e em <strong>Conectar um aparelho</strong>.
               </li>
               <li className="pl-1">Aponte a câmera para o QR code. Ele muda sozinho a cada poucos segundos.</li>
+              <li className="pl-1">Deixe o celular ligado e com internet por alguns minutos: as conversas chegam aos poucos.</li>
             </ol>
           </div>
         ) : (
@@ -105,7 +106,8 @@ export function WhatsAppWebCard({ web }: { web: WebConnection | null }) {
 
         <p className="text-xs text-muted-foreground">
           Este caminho não é oficial: o WhatsApp pode bloquear números que automatizam o uso, principalmente com envio em
-          massa. Todas as conversas individuais novas desse número passam a aparecer no MED.IA.
+          massa. As conversas individuais desse número aparecem para toda a equipe no MED.IA, inclusive as pessoais: ao ler o QR
+          code entram as dos últimos 90 dias (até 50 mensagens de cada) e, depois, todas as novas. Grupos ficam de fora.
         </p>
         {(paired || waiting) && (
           <form action={disconnectWhatsAppWeb}>

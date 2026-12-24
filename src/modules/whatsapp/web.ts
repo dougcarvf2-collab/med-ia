@@ -60,6 +60,15 @@ const status = z.enum(["sent", "delivered", "read", "failed"]);
 /** O PostgreSQL recusa o caractere nulo em texto. */
 const text = (max: number) => z.string().transform((v) => v.replaceAll("\u0000", "").slice(0, max));
 
+export const chatMessage = z.object({
+  waId,
+  fromMe: z.boolean(),
+  at: z.number().int().positive(),
+  type: z.string().max(40),
+  text: text(4000).nullish(),
+  status: status.nullish(),
+});
+
 export const syncInput = z.object({
   state: z.enum(["conectado", "desconectado"]),
   phone: phone.nullish(),
@@ -72,18 +81,7 @@ export const syncInput = z.object({
     .max(20)
     .default([]),
   messages: z
-    .array(
-      z.object({
-        waId,
-        fromMe: z.boolean(),
-        phone,
-        name: text(120).nullish(),
-        at: z.number().int().positive(),
-        type: z.string().max(40),
-        text: text(4000).nullish(),
-        status: status.nullish(),
-      }),
-    )
+    .array(chatMessage.extend({ phone, name: text(120).nullish() }))
     .max(20)
     .default([]),
   statuses: z.array(z.object({ waId, status })).max(100).default([]),

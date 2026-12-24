@@ -1,5 +1,7 @@
 import "server-only";
+import { after } from "next/server";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { answerFirstContacts } from "@/modules/ai-engine/runner";
 import { queueNextCampaignMessage, refreshWebCampaigns } from "@/modules/campanhas/runner";
 import { applyStatus, recordInbound, recordOutbound } from "./ingest";
 import { phoneVariants } from "./webhook";
@@ -87,7 +89,8 @@ export async function syncExtension(
   db: Admin,
   conn: Connection,
   input: SyncInput,
-  opts: { outbox: boolean } = { outbox: true },
+  /** allChats: mensagem mandada pelo celular também abre conversa com quem ainda não é contato. */
+  opts: { outbox: boolean; allChats?: boolean } = { outbox: true },
 ) {
   const org = conn.organization_id;
   const state = await resolveState(db, conn, input);
@@ -119,7 +122,12 @@ export async function syncExtension(
       const { kind, body } = webBody(m);
       const at = messageDate(m.at);
       if (m.fromMe) {
-        await recordOutbound(db, org, { waMessageId, to: m.phone, at, kind, body, status: m.status ?? "sent" });
+        await recordOutbound(
+          db,
+          org,
+          { waMessageId, to: m.phone, name: m.name ?? null, at, kind, body, status: m.status ?? "sent" },
+          opts.allChats,
+        );
       } else {
         await recordInbound(db, org, { waMessageId, from: m.phone, name: m.name ?? null, at, kind, body }, "web");
       }
@@ -147,6 +155,10 @@ export async function syncExtension(
   if (state !== "conectado" || !opts.outbox) return { state, outbox: [], since: null };
 
   await queueNextCampaignMessage(db, org);
+  const { error: scheduleError } = await db.rpc("queue_scheduled_messages", { p_org: org });
+  if (scheduleError) console.error("scheduled_queue_failed", scheduleError.code);
+  // Depois da resposta: escrever leva alguns segundos e não pode segurar a troca de mensagens.
+  after(() => answerFirstContacts(db, org));
   const { data, error } = await db.rpc("claim_web_outbox", { p_org: org, p_limit: 5 });
   if (error) throw new Error("outbox_failed");
   return {
