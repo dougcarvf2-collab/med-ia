@@ -12,11 +12,12 @@ import {
 } from "@whiskeysockets/baileys";
 import { SessionStore } from "./auth.ts";
 import { LeaseLost, type Api } from "./api.ts";
+import { PhoneBook } from "./contacts.ts";
 import type { Vault } from "./crypto.ts";
 import { PastChats } from "./history.ts";
 import { LabelBook } from "./labels.ts";
 import { ignoreJid, isPerson, phoneOfUser, statusOf, toSyncMessage } from "./messages.ts";
-import { log, type OutboxItem, type OutStatus, type SendResult, type SyncChat, type StatusChange, type SyncItem, type SyncLabel, type SyncMessage, type SyncReply } from "./types.ts";
+import { log, type OutboxItem, type OutStatus, type SendResult, type SyncChat, type SyncContact, type StatusChange, type SyncItem, type SyncLabel, type SyncMessage, type SyncReply } from "./types.ts";
 
 /** Queda curta não vira "desconectado" na tela. */
 const DOWN_GRACE_MS = 15_000;
@@ -28,6 +29,11 @@ const LABELS_DELAY_MS = 1_500;
 const LABELS_RETRY_MS = 60_000;
 /** Partes do WhatsApp que trazem etiquetas e nomes da agenda (com o telefone de quem aparece só por código). */
 const LABEL_SOURCES = ["critical_unblock_low", "regular_high", "regular_low", "regular"] as const;
+/** Só a agenda, para quem conectou antes de ela ser importada. */
+const CONTACT_SOURCE = ["critical_unblock_low"] as const;
+const CONTACTS_DELAY_MS = 3_000;
+const CONTACTS_RETRY_MS = 30_000;
+const CONTACTS_BATCH = 200;
 /** As conversas antigas chegam em partes; espera acalmar para já ter os nomes da agenda. */
 const PAST_DELAY_MS = 8_000;
 const PAST_RETRY_MS = 30_000;
@@ -95,6 +101,11 @@ export class Session {
   private pastReady: SyncChat[] = []; // prontas para o site
   private pastAt = 0; // não antes disto
   private pastSaved = false;
+  private phoneBook = new PhoneBook();
+  private contactsKnown = false; // a agenda já foi entregue alguma vez nesta conexão
+  private contactsTimer: NodeJS.Timeout | null = null;
+  private contacts: SyncContact[] = []; // prontos para o site
+  private contactsAt = 0; // não antes disto
   lastSync = 0;
 
   constructor(org: string, paired: boolean, deps: Deps) {
@@ -118,6 +129,7 @@ export class Session {
         this.book.restore(book as ReturnType<LabelBook["save"]>);
         this.labelsKnown = true;
       }
+      this.contactsKnown = Boolean((await this.store.read("contacts", ["known"])).known);
       const past = Object.values(await this.store.read("history", PAST_CHUNKS)) as SyncChat[][];
       if (past.length) {
         this.pastReady = past.flat();
@@ -136,6 +148,10 @@ export class Session {
     this.reconnect();
   }
 
+  /** Partes do WhatsApp que ainda precisam ser lidas do começo. */
+  private get unread() {
+    return !this.labelsKnown ? LABEL_SOURCES : !this.contactsKnown ? CONTACT_SOURCE : [];
+  }
   private async connect() {
     const gen = ++this.generation;
     const saved = await this.store.creds();
@@ -143,8 +159,9 @@ export class Session {
     if (!saved && this.paired) return void this.finish("encerrado");
     const creds = saved ?? initAuthCreds();
     // Etiquetas nunca lidas: esquece até onde já leu, para o WhatsApp mandar todas e não só as mudanças.
-    if (saved && !this.labelsKnown)
-      await this.store.keys.set({ "app-state-sync-version": Object.fromEntries(LABEL_SOURCES.map((n) => [n, null])) });
+    // A agenda também: se este processo parar antes de entregá-la inteira, o próximo pede de novo.
+    if (saved && this.unread.length)
+      await this.store.keys.set({ "app-state-sync-version": Object.fromEntries(this.unread.map((n) => [n, null])) });
     const v = await waVersion(this.deps.socketOptions ?? {});
     if (this.closed || gen !== this.generation) return;
     const sock = (this.deps.connect ?? makeWASocket)({
@@ -198,7 +215,7 @@ export class Session {
         this.deps.onWork();
         if (this.book.dirty) this.labelsChanged();
         // Logo depois do QR code a chave ainda não chegou; a biblioteca repete sozinha quando ela chega.
-        if (!this.labelsKnown) sock.resyncAppState(LABEL_SOURCES, true).catch(() => log("labels_failed", this.org));
+        if (this.unread.length) sock.resyncAppState(this.unread, true).catch(() => log("labels_failed", this.org));
       }
       if (u.connection === "close") {
         const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
@@ -244,6 +261,7 @@ export class Session {
       if (!mine()) return;
       if (list.filter((c) => this.book.contact(c)).length) this.labelsChanged();
       if (this.pastTimer) this.pastChanged();
+      if (this.phoneBook.add(list)) this.contactsChanged();
     });
     sock.ev.on("lid-mapping.update", () => {
       if (mine() && this.book.unresolved) this.labelsChanged();
@@ -293,6 +311,40 @@ export class Session {
     if (this.labelsTimer) return;
     this.book.dirty = false;
     await this.saveLabels().catch(() => log("labels_failed", this.org));
+  }
+
+  /* ---------- Agenda do celular ---------- */
+
+  private contactsChanged(ms = CONTACTS_DELAY_MS) {
+    if (this.closed) return;
+    if (this.contactsTimer) clearTimeout(this.contactsTimer);
+    this.contactsTimer = setTimeout(() => {
+      this.contactsTimer = null;
+      this.prepareContacts()
+        .then(() => this.deps.onWork())
+        .catch(() => log("contacts_failed", this.org));
+    }, ms);
+  }
+  private async prepareContacts() {
+    const sock = this.sock;
+    if (!sock || !this.phone) return this.contactsChanged(CONTACTS_RETRY_MS); // reconectando logo depois do QR code
+    const people = await this.phoneBook.take(this.phone, (lids) => sock.signalRepository.lidMapping.getPNsForLIDs(lids));
+    log("contacts", this.org, { people: people.length });
+    this.contacts.push(...people);
+  }
+  private get contactsDue() {
+    return (
+      this.contacts.length > 0 && this.open && this.reported === "conectado" && !this.backlog && Date.now() >= this.contactsAt
+    );
+  }
+  private async contactsAnswered(sent: SyncContact[], reply: SyncReply | undefined) {
+    if (!reply || "error" in reply || !reply.contacts) {
+      this.contactsAt = Date.now() + CONTACTS_RETRY_MS;
+      return;
+    }
+    this.contacts.splice(0, sent.length);
+    if (this.contacts.length || this.contactsTimer || this.contactsKnown) return;
+    await this.store.write("contacts", "known", true).then(() => (this.contactsKnown = true), noop);
   }
 
   /* ---------- Conversas que já estavam no celular ---------- */
@@ -422,7 +474,7 @@ export class Session {
     if (!this.open && this.downSince && Date.now() - this.downSince < DOWN_GRACE_MS) return false;
     if (!this.everOpen && !this.downSince) return false;
     if (this.state !== this.reported || Date.now() - this.lastSync > heartbeatMs) return true;
-    if (this.queue.results.length || this.labelsDue || this.pastDue) return true;
+    if (this.queue.results.length || this.labelsDue || this.pastDue || this.contactsDue) return true;
     return this.open && (hasWork || this.queue.messages.length + this.queue.statuses.length > 0);
   }
   batch(): SyncItem {
@@ -445,7 +497,9 @@ export class Session {
       ? { labels: this.labels! }
       : this.pastDue
         ? { chats: this.pastReady.slice(0, PAST_BATCH) }
-        : {};
+        : this.contactsDue
+          ? { contacts: this.contacts.slice(0, CONTACTS_BATCH) }
+          : {};
     return { org: this.org, input: { state: this.state, phone: this.phone, ...part, ...extra } };
   }
   private drop(sent: SyncItem) {
@@ -457,12 +511,13 @@ export class Session {
 
   /** Ainda há o que mandar agora. */
   get more() {
-    return this.backlog > 0 || this.labelsDue || this.pastDue;
+    return this.backlog > 0 || this.labelsDue || this.pastDue || this.contactsDue;
   }
 
   async handle(sent: SyncItem, reply: SyncReply | undefined) {
     if (sent.input.labels) await this.labelsAnswered(sent.input.labels, reply);
     if (sent.input.chats) await this.pastAnswered(sent.input.chats, reply);
+    if (sent.input.contacts) await this.contactsAnswered(sent.input.contacts, reply);
     if (!reply || "error" in reply) {
       if (reply?.error === "lease_lost") return this.close();
       this.failures++;
@@ -517,6 +572,7 @@ export class Session {
     if (this.retry) clearTimeout(this.retry);
     if (this.labelsTimer) clearTimeout(this.labelsTimer);
     if (this.pastTimer) clearTimeout(this.pastTimer);
+    if (this.contactsTimer) clearTimeout(this.contactsTimer);
     this.sock = null;
     this.open = false;
   }

@@ -319,7 +319,7 @@ test("etiquetas chegam ao site, insistem em caso de falha e só mudam quando alg
   await until(() => wa.socks.length === 2);
   open(wa.socks[1]);
   await until(() => got().length === 2);
-  assert.equal(wa.socks[1].resynced, 0);
+  assert.equal(wa.socks[1].resynced, 1, "só a agenda, que ainda não foi entregue");
   wa.socks[1].emit("labels.association", { type: "remove", association: { type: "label_jid", labelId: "5", chatId: "777@lid" } });
   await until(() => got().length === 3);
   assert.deepEqual(got()[2][0].people, []);
@@ -395,6 +395,56 @@ test("conversas antigas chegam em partes, insistem e sobrevivem à troca de proc
   await until(() => got().length === 7, 12_000);
   await until(() => ![...api.rows.keys()].some((k) => k.includes("|history|")));
   await next.shutdown();
+});
+
+test("agenda do celular: chega em partes, insiste e só é relida enquanto não foi entregue", async () => {
+  const { api, wa, sup, sock } = await setup();
+  let accept = false;
+  api.reply = (i) => ({ state: i.input.state, outbox: [], ...(i.input.contacts ? { contacts: accept } : {}), ...(i.input.labels ? { labels: true } : {}) });
+  const got = () => api.calls.synced.flatMap((s) => (s.input.contacts ? [s.input.contacts] : []));
+  const people = [
+    { id: "777@lid", name: "Só código" },
+    { id: "888@lid", name: "Sem telefone" },
+    { id: "999@lid", phoneNumber: "5581988887777@s.whatsapp.net", name: " Maria " },
+    { id: "5581911112222@s.whatsapp.net", notify: "Só perfil" },
+    { id: "5581999990000@s.whatsapp.net", name: "Eu" },
+    { id: "1203@g.us", name: "Grupo" },
+    ...Array.from({ length: 250 }, (_, i) => ({ id: `5581900002${100 + i}@s.whatsapp.net`, name: `P${i}` + "x" })),
+  ];
+  sock.config.auth.creds.me = { id: "5581999990000:7@s.whatsapp.net" };
+  sock.emit("creds.update", {});
+  open(sock);
+  sock.emit("labels.edit", { id: "5", name: "VIP", color: 0, deleted: false });
+  sock.emit("contacts.upsert", people);
+  await until(() => got().length === 1, 8_000);
+  assert.equal(got()[0].length, 200);
+  await sup.shutdown();
+  assert.ok(![...api.rows.values()].join().includes("Maria"), "nada legível guardado");
+
+  accept = true;
+  const start = async (n: number) => {
+    const next = new Supervisor({ api, vault: new Vault("segredo"), connect: wa.connect, socketOptions: { version: [2, 3000, 1] } });
+    await next.tick();
+    await until(() => wa.socks.length === n);
+    open(wa.socks[n - 1]);
+    return next;
+  };
+  const second = await start(2);
+  await until(() => wa.socks[1].resynced === 1);
+  wa.socks[1].emit("contacts.upsert", people);
+  await until(() => got().length === 3, 8_000);
+  const all = [...got()[1], ...got()[2]];
+  assert.equal(all.length, 252);
+  assert.deepEqual(all.filter((p) => !/^P/.test(p.name)), [
+    { phone: "5581988887777", name: "Maria" },
+    { phone: "5581977776666", name: "Só código" },
+  ].sort((a, b) => all.findIndex((p) => p.phone === a.phone) - all.findIndex((p) => p.phone === b.phone)));
+  await sleep(200);
+  await second.shutdown();
+  const third = await start(3);
+  await sleep(200);
+  assert.equal(wa.socks[2].resynced, 0, "agenda entregue: não relê");
+  await third.shutdown();
 });
 
 test("nome da agenda vale mais que o do perfil; conversa consigo mesmo fica de fora", async () => {

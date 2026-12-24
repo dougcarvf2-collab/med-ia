@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { contactStats, listContacts } from "@/modules/crm/queries";
 import {
   CONTACT_STATUS,
@@ -11,8 +12,10 @@ import {
   type ListFilters,
 } from "@/modules/crm/schema";
 import { StatusBadge } from "@/modules/crm/ui/contact-fields";
+import { TagOptions } from "@/modules/crm/ui/tag-options";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { Avatar } from "@/shared/ui/avatar";
-import { TagBadge } from "@/shared/ui/badge";
+import { TagBadge, WhatsAppLabelBadge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
@@ -44,7 +47,12 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
     tag: one("tag") || undefined,
     page: one("page") ?? 1,
   });
-  const [{ rows, total, tags }, st] = await Promise.all([listContacts(s.org.id, f), contactStats(s.org.id)]);
+  const [{ rows, total, tags }, st, labels] = await Promise.all([
+    listContacts(s.org.id, f),
+    contactStats(s.org.id),
+    listLabels(createAdminClient(), s.org.id),
+  ]);
+  const labelName = new Map(labels.map((l) => [l.id, l.name]));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = Boolean(f.q || f.status || f.tag);
 
@@ -95,12 +103,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
             aria-label="Buscar por nome ou telefone"
           />
           <NativeSelect name="tag" defaultValue={f.tag ?? ""} aria-label="Etiqueta">
-            <option value="">Todas as etiquetas</option>
-            {tags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
+            <TagOptions tags={tags} labels={labels} />
           </NativeSelect>
           <div className="flex gap-2">
             <Button variant="outline" type="submit">
@@ -128,7 +131,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
           >
             {filtered
               ? "Tente outro nome ou telefone, ou limpe os filtros."
-              : "Cadastre o primeiro contato. Quando o WhatsApp estiver conectado, quem escrever para a clínica entra aqui sozinho."}
+              : "Cadastre o primeiro contato ou conecte o WhatsApp em Configurações: a agenda do celular e quem escrever para a clínica entram aqui sozinhos."}
           </EmptyState>
         ) : (
           <Table>
@@ -166,6 +169,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
                   </Td>
                   <Td className="hidden md:table-cell">
                     <div className="flex flex-wrap gap-1">
+                      {c.labelIds.map((id) => (
+                        <WhatsAppLabelBadge key={id}>{labelName.get(id)}</WhatsAppLabelBadge>
+                      ))}
                       {c.tags.map((t) => (
                         <TagBadge key={t.id} color={t.color}>
                           {t.name}

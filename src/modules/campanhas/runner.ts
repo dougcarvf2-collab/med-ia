@@ -64,6 +64,8 @@ export async function audienceIds(db: Admin, orgId: string, audience: Audience):
       .range(page * 1000, page * 1000 + 999);
     if (a.statuses?.length) q = q.in("status", a.statuses);
     if (a.tagIds?.length) q = q.in("contact_tags.tag_id", a.tagIds);
+    // Agenda do celular tem família e fornecedor: sem etiqueta escolhida, só recebe quem já conversou com a clínica.
+    else q = q.neq("source", "agenda");
     const { data, error } = await q;
     if (error) throw new Error("audience_failed");
     (data as unknown as { id: string }[]).forEach((r) => ids.push(r.id));

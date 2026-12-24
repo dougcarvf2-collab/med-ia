@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOrgSession } from "@/core/auth/session";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { listLabels } from "@/modules/whatsapp/labels";
 import { can } from "@/core/permissions";
 import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
 import { getContact, type ContactEvent } from "@/modules/crm/queries";
@@ -20,7 +22,7 @@ import {
 import { ContactFields, StatusBadge } from "@/modules/crm/ui/contact-fields";
 import { Alert } from "@/shared/ui/alert";
 import { Avatar } from "@/shared/ui/avatar";
-import { Badge, TagBadge } from "@/shared/ui/badge";
+import { Badge, TagBadge, WhatsAppLabelBadge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { cn } from "@/shared/ui/cn";
@@ -73,8 +75,9 @@ export default async function ContactPage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getContact(s.org.id, id);
   if (!data) notFound();
-  const { contact: c, tags, events } = data;
-  const [conversationId, appts] = await Promise.all([
+  const { contact: c, tags, events, labelIds } = data;
+  const [labels, conversationId, appts] = await Promise.all([
+    labelIds.length ? listLabels(createAdminClient(), s.org.id) : [],
     openConversationFor(s.org.id, c.id),
     contactAppointments(s.org.id, c.id),
   ]);
@@ -92,6 +95,11 @@ export default async function ContactPage({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground tabular-nums">{formatPhone(c.phone)}</span>
                 <StatusBadge status={c.status} />
+                {labels
+                  .filter((l) => labelIds.includes(l.id))
+                  .map((l) => (
+                    <WhatsAppLabelBadge key={l.id}>{l.name}</WhatsAppLabelBadge>
+                  ))}
                 {tags.map((t) => (
                   <TagBadge key={t.id} color={t.color}>
                     {t.name}

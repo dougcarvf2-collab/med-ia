@@ -26,11 +26,19 @@ const COLS =
 
 export const PAGE = 60;
 
-export async function listConversations(orgId: string, userId: string, tab: Tab, q: string, limit = PAGE) {
+export async function listConversations(
+  orgId: string,
+  userId: string,
+  tab: Tab,
+  q: string,
+  limit = PAGE,
+  /** Etiqueta do WhatsApp. */
+  label: string | null = null,
+) {
   const supabase = await createClient();
   let query = supabase
     .from("conversations")
-    .select(COLS)
+    .select(label ? COLS.replace("phone)", "phone,contact_whatsapp_labels!inner(label_id))") : COLS)
     .eq("organization_id", orgId)
     .order("last_message_at", { ascending: false })
     .limit(limit);
@@ -40,6 +48,7 @@ export async function listConversations(orgId: string, userId: string, tab: Tab,
   if (tab === "minhas") query = query.eq("assignee_id", userId);
   const term = q.replace(/[%_*,().\\]/g, " ").trim();
   if (term) query = query.ilike("contacts.name", `%${term}%`);
+  if (label) query = query.eq("contacts.contact_whatsapp_labels.label_id", label);
   const { data, error } = await query;
   if (error) throw new Error("conversations_list_failed");
   return (data ?? []) as unknown as ConversationRow[];

@@ -13,15 +13,22 @@ Fila, ritmo de campanhas, descadastro, tipos de mensagem e histórico são os me
 - O WhatsApp só manda o passado **logo depois da leitura do QR code**. Número conectado antes desta versão: desconecte e leia de novo.
 - Entram conversas individuais dos últimos 90 dias, até 50 mensagens de cada e até 1.000 conversas por parte recebida. Sem mensagem há mais de 30 dias: entra em Concluídas. Grupos, status e a conversa consigo mesmo ficam de fora. Mídia aparece como aviso.
 - Nome do contato: agenda do celular, título da conversa, nome do perfil e, sem nenhum, "WhatsApp 1234" (trocado quando o nome aparece).
-- Mensagem mandada pelo celular também abre conversa e contato. A agenda inteira do celular não é importada: só quem tem conversa.
+- Mensagem mandada pelo celular também abre conversa e contato.
 - Repetir não duplica. Se o processo parar no meio, o que falta fica guardado, criptografado, e segue depois.
 - Código: `connector/src/history.ts`, `src/modules/whatsapp/history.ts`, `import_whatsapp_chats` (0010).
+
+## Agenda do celular
+- Todo mundo com nome salvo na agenda do WhatsApp entra em Contatos com a origem "Agenda do celular". Quem já é contato não muda, só o nome provisório "WhatsApp 1234".
+- Vem logo depois do QR code e quando alguém novo é salvo. Quem conectou antes desta versão não precisa ler o QR code de novo.
+- Enquanto a pessoa não conversa com a clínica, ela não aparece no Quadro sem filtro, não conta como contato novo no painel, não entra em campanha sem etiqueta e não é respondida pela assistente (nem depois que escreve). Na primeira conversa, a origem passa a "WhatsApp".
+- Contato apagado no MED.IA só volta se o número for conectado de novo ou o nome mudar no celular.
+- Código: `connector/src/contacts.ts`, `import_whatsapp_contacts` (0011).
 
 ## Etiquetas do WhatsApp
 - O conector lê as etiquetas do WhatsApp Business e as listas do WhatsApp comum, com quem está em cada uma. Só leitura: nada volta para o celular. Em **Campanhas › Nova campanha** elas substituem as etiquetas do MED.IA (que continuam em Contatos e nas campanhas pela API oficial ou pela extensão).
 - Na primeira conexão pede tudo; depois recebe só as mudanças. A cada mudança manda ao site a foto completa, que é trocada de uma vez (`replace_whatsapp_labels`). Sem confirmação do site, insiste a cada minuto. Uma falha nas etiquetas não segura mensagens.
 - Listas automáticas (não lidas, grupos) e grupos ficam de fora. Conversa sem telefone informado pelo WhatsApp é contada na tela e não recebe.
-- Quem está etiquetado só vira contato quando a campanha começa. A agenda do celular não é guardada: só o nome de quem tem etiqueta.
+- Quem recebe uma etiqueta e ainda não é contato é cadastrado (origem "Agenda do celular"). Contatos, Quadro e Atendimento filtram por etiqueta do WhatsApp (`contact_whatsapp_labels`, 0011).
 - As etiquetas são apagadas ao desconectar ou trocar de número. Campanha agendada com etiqueta de uma conexão anterior não envia para ninguém: crie outra.
 - Código: `connector/src/labels.ts`, `src/modules/whatsapp/labels.ts`. Banco: `0009_etiquetas_whatsapp.sql`, teste `supabase/tests/etiquetas_whatsapp.sql`.
 

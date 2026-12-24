@@ -1,4 +1,4 @@
-import { Building2 } from "lucide-react";
+import { ClinicMenu } from "./clinic-menu";
 import { Icon, type IconName } from "./icons";
 import { SearchInput } from "./input";
 import { Logo } from "./logo";
@@ -16,6 +16,7 @@ export function Shell({
   subtitle,
   badge,
   search = false,
+  clinic,
   children,
 }: {
   title: string;
@@ -25,18 +26,14 @@ export function Shell({
   badge?: string;
   /** Busca de contatos no topo (só nas telas da clínica). */
   search?: boolean;
+  /** Clínicas que a pessoa pode abrir (mostra a troca quando há mais de uma). */
+  clinic?: { current: string; clinics: { id: string; name: string }[]; manage: boolean };
   children: React.ReactNode;
 }) {
   const sidebar = (
     <>
       <Logo onDark className="mx-2 mb-4 shrink-0 self-start" />
-      <div className="mb-3 flex items-center gap-3 rounded-lg border border-sidebar-border px-3 py-2.5">
-        <Building2 className="size-4.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-        <span className="flex min-w-0 flex-col leading-4">
-          <span className="truncate text-[13px] font-semibold text-sidebar-strong">{title}</span>
-          {badge && <span className="truncate text-xs">{badge}</span>}
-        </span>
-      </div>
+      <ClinicMenu title={title} badge={badge} {...clinic} />
       <nav aria-label="Menu principal" className="flex flex-col gap-1">
         {sections.map((s, i) => (
           <div key={i} className="flex flex-col gap-1">

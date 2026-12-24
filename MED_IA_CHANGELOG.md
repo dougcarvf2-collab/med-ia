@@ -185,3 +185,14 @@ Pedido do dono do produto: Atendimento e Contatos refletirem o WhatsApp conectad
 - **Testes executados:** 60 testes unitários do site e 14 do conector, typecheck dos dois e next build; 9 testes SQL no PostgreSQL 16 local; ponta a ponta no Chromium com WhatsApp e IA **simulados**, e repetição dos roteiros do servidor, das etiquetas e da extensão.
 - **NÃO executados:** importação e agendamento com número real; respostas da IA real.
 - **Pendente:** aplicar 0009 e 0010 e apagar os dados de exemplo em produção; nova leitura do QR code; chave da Anthropic e informações da clínica; aviso de privacidade.
+
+## 2026-12-24 — Etapa 06 (celular, agenda, etiquetas e clínicas)
+Pedido do dono do produto: caixa de mensagens quebrada no celular, importar os contatos, selecionar etiquetas e escolher a clínica, com um WhatsApp por clínica.
+
+**Produção:** migrações 0009 e 0010 aplicadas, dados de exemplo apagados e PR 6 publicado em 24/12, com autorização do dono do produto. O número real foi lido de novo e as primeiras conversas chegaram.
+
+**Atendimento:** conversa em tela cheia no celular, cabeçalho em uma linha, caixa de texto que cresce sozinha e continua visível com o teclado aberto; transferência em menu, agora também no celular; corrigida uma repetição de chave que podia duplicar a conversa ao trocar de contato; filtro por etiqueta do WhatsApp.
+**Contatos e Quadro:** agenda do celular importada (origem "Agenda do celular"); filtro e selo das etiquetas do WhatsApp.
+**Clínicas:** Super Admin abre qualquer clínica ativa e vê o WhatsApp de cada uma; troca pelo menu; entrada registrada no histórico.
+**Criados:** 0011_contatos_etiquetas_clinicas.sql e teste, connector/src/contacts.ts, clinic-menu.tsx, transfer-menu.tsx, tag-options.tsx, organizations/clinic.ts.
+**Testes:** unitários do site e do conector, SQL e navegador com WhatsApp simulado. Não testado: agenda e etiquetas de um número real, teclado em aparelho real.

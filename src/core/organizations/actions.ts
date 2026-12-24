@@ -1,14 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
-import { requireOrgSession, requireSuperAdmin } from "@/core/auth/session";
+import { getSession, requireOrgSession, requireSuperAdmin } from "@/core/auth/session";
 import { audit } from "@/core/audit";
 import { PLAN_SEATS, assignableRoles } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
 import { siteUrl } from "@/core/site-url";
+import { CLINIC_COOKIE } from "./clinic";
 import { inviteMessage, inviteOrLink, recoveryLink } from "./invite";
 
 /* ---------- Super Admin ---------- */
@@ -79,6 +82,34 @@ export async function setOrganizationStatus(form: FormData) {
     entityId: parsed.data.id,
   });
   revalidatePath("/admin");
+}
+
+/* ---------- Escolha da clínica (Super Admin ou quem está em mais de uma equipe) ---------- */
+
+export async function openClinic(form: FormData) {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  const clinic = s.clinics.find((c) => c.id === form.get("id"));
+  if (!clinic) return;
+  (await cookies()).set(CLINIC_COOKIE, clinic.id, {
+    path: "/",
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 365 * 86_400,
+    httpOnly: false, // lido pela tela para perceber a troca feita em outra aba (ClinicGuard)
+  });
+  if (s.isSuperAdmin) {
+    // Super Admin vendo dados de uma clínica: fica no histórico dela.
+    await audit({
+      organizationId: clinic.id,
+      actorId: s.userId,
+      action: "organization.entered",
+      entity: "organization",
+      entityId: clinic.id,
+    });
+  }
+  revalidatePath("/", "layout");
+  redirect(form.get("to") === "whatsapp" ? "/configuracoes#whatsapp" : "/painel");
 }
 
 /* ---------- Clínica ---------- */

@@ -31,6 +31,9 @@ npm run dev                    # http://localhost:3000
 ```
 Entre com o e-mail do passo 3. Você cai em **/admin**: crie uma clínica de teste informando o e-mail do responsável. Ele recebe o convite, cria a senha e entra no painel.
 
+### Trocar de clínica
+Em **Super Admin › Clínicas**, o botão **Abrir** entra na clínica com acesso de responsável, e o nome da clínica no menu troca entre elas. Cada entrada do Super Admin fica no histórico da clínica (`organization.entered`). Quem faz parte de mais de uma equipe também troca pelo menu, com o papel que tem em cada uma. Cada clínica conecta um único WhatsApp, e o mesmo número não entra em duas. Clínica suspensa não abre. Regras no banco: `is_member` e `has_org_role` (0011).
+
 ## 5. O que a fundação entrega
 | Pedido do roadmap | Onde está |
 |---|---|
