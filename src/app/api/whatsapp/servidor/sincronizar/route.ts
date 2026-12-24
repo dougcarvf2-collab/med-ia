@@ -2,7 +2,7 @@ import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { isWorker, syncWorker, workerInput } from "@/modules/whatsapp/server";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /** Troca com o conector do WhatsApp (connector/). Só com a senha do conector. */
 export async function POST(req: Request) {

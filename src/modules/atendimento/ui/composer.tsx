@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { sendReply } from "../actions";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { scheduleMessage, sendReply } from "../actions";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
-import { Textarea } from "@/shared/ui/input";
+import { Input, Textarea } from "@/shared/ui/input";
+import { keepValues } from "@/shared/ui/keep-values";
 
 const QUICK = [
   "Olá! Obrigado pelo contato. Como posso ajudar?",
@@ -14,13 +15,40 @@ const QUICK = [
   "Assuntos clínicos são tratados diretamente com o médico na consulta.",
 ];
 
+/** Agora mais uma hora, no horário de Brasília, no formato do campo de data e hora. */
+function inOneHour() {
+  return new Date(Date.now() + 3_600_000).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T");
+}
+
 /** Caixa de resposta: Enter envia, Shift+Enter quebra linha; limpa depois do envio. */
-export function Composer({ id, disabled, reason }: { id: string; disabled: boolean; reason?: string }) {
-  const [state, run, pending] = useActionState(sendReply, undefined);
+export function Composer({
+  id,
+  disabled,
+  reason,
+  canSchedule,
+}: {
+  id: string;
+  disabled: boolean;
+  reason?: string;
+  canSchedule: boolean;
+}) {
+  // Com a hora aberta, o mesmo formulário agenda em vez de enviar.
+  const sent = useRef<FormData | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const [state, run, pending] = useActionState(
+    (prev: Awaited<ReturnType<typeof sendReply>>, form: FormData) => {
+      sent.current = form;
+      return form.has("at") ? scheduleMessage(prev, form) : sendReply(prev, form);
+    },
+    undefined,
+  );
   const ref = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (state && !state.error) ref.current?.reset();
+    if (!state) return;
+    if (state.error) return keepValues(ref.current, sent.current);
+    ref.current?.reset();
+    setAt(null);
   }, [state]);
 
   const box = "flex flex-col gap-2.5 border-t bg-card p-3 sm:px-4";
@@ -58,6 +86,20 @@ export function Composer({ id, disabled, reason }: { id: string; disabled: boole
           {state.error}
         </Alert>
       )}
+      {at !== null && (
+        <label className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+          Enviar em
+          <Input
+            type="datetime-local"
+            name="at"
+            required
+            value={at}
+            onChange={(e) => setAt(e.target.value)}
+            className="h-9 w-auto"
+          />
+          <span className="text-xs font-normal text-muted-foreground">Horário de Brasília</span>
+        </label>
+      )}
       <div className="flex items-end gap-2">
         <Textarea
           ref={area}
@@ -74,8 +116,22 @@ export function Composer({ id, disabled, reason }: { id: string; disabled: boole
             }
           }}
         />
-        <Button size="icon" className="size-11" type="submit" disabled={pending} aria-label="Enviar">
-          <Icon name="send" />
+        {canSchedule && (
+          <Button
+            size="icon"
+            variant="outline"
+            className="size-11"
+            type="button"
+            aria-label={at === null ? "Agendar mensagem" : "Cancelar agendamento"}
+            title={at === null ? "Agendar mensagem" : "Voltar a enviar agora"}
+            aria-pressed={at !== null}
+            onClick={() => setAt(at === null ? inOneHour() : null)}
+          >
+            <Icon name="clock" />
+          </Button>
+        )}
+        <Button size="icon" className="size-11" type="submit" disabled={pending} aria-label={at === null ? "Enviar" : "Agendar envio"}>
+          <Icon name={at === null ? "send" : "check"} />
         </Button>
       </div>
     </form>

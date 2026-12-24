@@ -24,14 +24,16 @@ export type ConversationRow = {
 const COLS =
   "id,status,assignee_id,last_message_at,last_inbound_at,last_preview,unread_count,contact:contacts!inner(id,name,phone)";
 
-export async function listConversations(orgId: string, userId: string, tab: Tab, q: string) {
+export const PAGE = 60;
+
+export async function listConversations(orgId: string, userId: string, tab: Tab, q: string, limit = PAGE) {
   const supabase = await createClient();
   let query = supabase
     .from("conversations")
     .select(COLS)
     .eq("organization_id", orgId)
     .order("last_message_at", { ascending: false })
-    .limit(60);
+    .limit(limit);
   if (tab === "concluidas") query = query.eq("status", "closed");
   else query = query.eq("status", "open");
   if (tab === "pendentes") query = query.is("assignee_id", null);
@@ -60,23 +62,39 @@ export type MessageRow = {
   status: string;
   error: string | null;
   sender_id: string | null;
+  ai: boolean;
   created_at: string;
 };
+export type ScheduledRow = { id: string; body: string; send_at: string; status: "agendada" | "falhou" };
+export type AssistantRow = { state: "ativa" | "parada"; reason: string | null; summary: string | null; replies: number };
 
 export async function getConversation(orgId: string, id: string) {
   const supabase = await createClient();
-  const [{ data: conv }, { data: msgs }] = await Promise.all([
+  const [{ data: conv }, { data: msgs }, { data: scheduled }, { data: assistant }] = await Promise.all([
     supabase.from("conversations").select(COLS).eq("organization_id", orgId).eq("id", id).maybeSingle(),
     supabase
       .from("messages")
-      .select("id,direction,kind,body,status,error,sender_id,created_at")
+      .select("id,direction,kind,body,status,error,sender_id,ai,created_at")
       .eq("conversation_id", id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(150),
+    supabase
+      .from("scheduled_messages")
+      .select("id,body,send_at,status")
+      .eq("conversation_id", id)
+      .in("status", ["agendada", "falhou"])
+      .order("send_at")
+      .limit(20),
+    supabase.from("ai_conversations").select("state,reason,summary,replies").eq("conversation_id", id).maybeSingle(),
   ]);
   if (!conv) return null;
-  return { conversation: conv as unknown as ConversationRow, messages: ((msgs ?? []) as MessageRow[]).reverse() };
+  return {
+    conversation: conv as unknown as ConversationRow,
+    messages: ((msgs ?? []) as MessageRow[]).reverse(),
+    scheduled: (scheduled ?? []) as ScheduledRow[],
+    assistant: assistant as AssistantRow | null,
+  };
 }
 
 export async function teamMembers(orgId: string) {

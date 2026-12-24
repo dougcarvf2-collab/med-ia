@@ -14,6 +14,9 @@ Disparo de uma mensagem de **modelo aprovado pela Meta** para um grupo de contat
 - Envie só para quem autorizou (LGPD e política da Meta). Só assuntos administrativos.
 - Banco: `supabase/migrations/0006_campaigns.sql` (RLS: só owner/admin veem e criam; destinatários e contadores só o servidor altera). Teste: `supabase/tests/campaigns.sql`.
 
+## Pelo WhatsApp Web
+Texto livre, uma mensagem a cada 30 a 60 segundos (intervalo variável), até 200 por dia e, por padrão, só das 8h às 20h de Brasília. O público pode vir das etiquetas do celular quando a conexão é pelo servidor (página 13). Não depende do agendador abaixo.
+
 ## Agendador
 Campanhas agendadas e lotes seguintes saem quando a rota `GET /api/campanhas/executar` é chamada com `Authorization: Bearer <CRON_SECRET>`. Configure `CRON_SECRET` na Vercel e um serviço de cron chamando a cada 5 a 15 minutos (o cron da Vercel no plano gratuito roda só uma vez por dia). Sem isso, use "Disparar agora" e "Enviar próximo lote".
 

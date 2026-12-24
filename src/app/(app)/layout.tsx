@@ -10,6 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/painel", label: "Visão geral", icon: "home" },
         { href: "/atendimento", label: "Atendimento", icon: "chat" },
         { href: "/contatos", label: "Contatos", icon: "users" },
+        { href: "/contatos/quadro", label: "Quadro", icon: "board" },
         { href: "/agenda", label: "Agenda", icon: "cal" },
         ...(can(s.role, "campaigns:manage") ? [{ href: "/campanhas", label: "Campanhas", icon: "send" as const }] : []),
       ],

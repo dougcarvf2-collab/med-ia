@@ -29,7 +29,7 @@ export const RECIPIENT_LABEL: Record<string, string> = {
   ignorada: "Ignorada",
 };
 
-export type Audience = { statuses?: (typeof CONTACT_STATUS)[number][]; tagIds?: string[] };
+export type Audience = { statuses?: (typeof CONTACT_STATUS)[number][]; tagIds?: string[]; labelIds?: string[] };
 
 /** Lote por execução: cabe com folga no tempo de uma função da Vercel. */
 export const BATCH_SIZE = 50;
@@ -37,6 +37,8 @@ export const BATCH_SIZE = 50;
 /** Primeiro nome para o {{1}} do modelo ("Dra. Ana Souza" → "Ana"). */
 export function firstName(full: string): string {
   const parts = full.trim().split(/\s+/);
+  // Nome provisório de quem chegou sem nome ("WhatsApp 1234"): não serve para cumprimentar.
+  if (/^WhatsApp \d{4}$/.test(full.trim())) return "";
   return parts.find((p) => !p.endsWith(".")) ?? parts[0] ?? "";
 }
 
@@ -77,6 +79,8 @@ export const campaignInput = z
     usesName: z.boolean(),
     statuses: z.array(z.enum(CONTACT_STATUS)).default([]),
     tagIds: z.array(uuid).default([]),
+    labelIds: z.array(uuid).default([]),
+    dayOnly: z.boolean(),
     scheduleDay: z.string().optional(),
     scheduleTime: z.string().optional(),
   })
@@ -97,6 +101,7 @@ export const campaignInput = z
     const audience: Audience = {};
     if (v.statuses.length) audience.statuses = v.statuses;
     if (v.tagIds.length) audience.tagIds = v.tagIds;
+    if (v.labelIds.length) audience.labelIds = v.labelIds;
     return { ...v, scheduledAt, audience };
   })
   .refine((v) => !v.scheduledAt || !Number.isNaN(Date.parse(v.scheduledAt)), "Data ou hora inválida.")
@@ -112,6 +117,8 @@ export function readCampaignForm(form: FormData, channel: "cloud" | "web" = "clo
     usesName: form.get("usesName") === "on",
     statuses: form.getAll("statuses").map(String),
     tagIds: form.getAll("tagIds").map(String),
+    labelIds: channel === "web" ? form.getAll("labelIds").map(String) : [],
+    dayOnly: channel !== "web" || form.get("dayOnly") === "on",
     scheduleDay: str("scheduleDay") || undefined,
     scheduleTime: str("scheduleTime") || undefined,
   });
@@ -124,5 +131,8 @@ export function audienceOf(raw: unknown): Audience {
       ? a.statuses.filter((s) => (CONTACT_STATUS as readonly string[]).includes(s))
       : [],
     tagIds: Array.isArray(a.tagIds) ? a.tagIds.filter((t) => uuid.safeParse(t).success) : [],
+    ...(Array.isArray(a.labelIds) && a.labelIds.length
+      ? { labelIds: a.labelIds.filter((t) => uuid.safeParse(t).success) }
+      : {}),
   };
 }

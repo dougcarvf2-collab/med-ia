@@ -4,6 +4,9 @@ import type { OutStatus, SyncMessage } from "./types.ts";
 const PHONE = /^[1-9]\d{7,14}$/;
 const userOf = (jid: string) => jid.split("@")[0].split(":")[0];
 
+/** Endereço sem o número do aparelho. */
+export const plain = (jid: string) => jid.replace(/:\d+@/, "@");
+
 /** Só conversas individuais: grupos, canais, listas e status ficam de fora. */
 export const isPerson = (jid: string | null | undefined): jid is string =>
   !!jid && /@(s\.whatsapp\.net|c\.us|lid)$/.test(jid);

@@ -2,6 +2,8 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { chatsInput, importChats } from "./history";
+import { labelsInput, saveLabels } from "./labels";
 import { syncInput, workerToken } from "./web";
 import { syncExtension } from "./web-sync";
 
@@ -19,6 +21,9 @@ export const workerInput = z.object({
   items: z.array(z.object({ org: z.string().uuid(), input: z.unknown() })).max(20),
 });
 
+/** O conector também manda as etiquetas e as conversas que já estavam no celular. */
+const workerSync = syncInput.extend({ labels: labelsInput.optional(), chats: chatsInput.optional() });
+
 export function isWorker(header: string | null): boolean {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key || !header?.startsWith("Bearer ")) return false;
@@ -28,7 +33,7 @@ export function isWorker(header: string | null): boolean {
 }
 
 async function syncOne(db: Admin, worker: string, org: string, raw: unknown, drain: boolean) {
-  const parsed = syncInput.safeParse(raw);
+  const parsed = workerSync.safeParse(raw);
   if (!parsed.success) return { error: "bad_request" as const };
   const { data: conn, error } = await db
     .from("whatsapp_web_connections")
@@ -43,7 +48,8 @@ async function syncOne(db: Admin, worker: string, org: string, raw: unknown, dra
   if (!conn) return { error: "lease_lost" as const };
   if (!conn.paired_at && parsed.data.state !== "conectado") return { state: "aguardando", outbox: [] };
 
-  const { state, outbox } = await syncExtension(db, conn, parsed.data, { outbox: !drain });
+  const { labels, chats, ...input } = parsed.data;
+  const { state, outbox } = await syncExtension(db, conn, input, { outbox: !drain, allChats: true });
   if (!conn.paired_at && state === "conectado") {
     const { error: pairError } = await db
       .from("whatsapp_web_connections")
@@ -52,7 +58,14 @@ async function syncOne(db: Admin, worker: string, org: string, raw: unknown, dra
       .is("stop_requested_at", null);
     if (pairError) throw new Error("pair_save_failed");
   }
-  return { state, outbox };
+  // Falha nas etiquetas ou nas conversas antigas não segura as mensagens: o conector manda de novo depois.
+  const on = state === "conectado";
+  return {
+    state,
+    outbox,
+    ...(labels ? { labels: on && (await saveLabels(db, org, labels)) } : {}),
+    ...(chats ? { chats: on && (await importChats(db, org, chats)) } : {}),
+  };
 }
 
 export async function syncWorker(db: Admin, input: z.infer<typeof workerInput>) {

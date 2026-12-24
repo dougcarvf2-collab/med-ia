@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { requireOrgSession } from "@/core/auth/session";
 import { createClient } from "@/infrastructure/supabase/server";
+import { STOP_LABEL } from "@/modules/ai-engine/first-contact";
+import { stopAssistant } from "@/modules/ai-engine/actions";
 import { assignConversation, setConversationStatus, takeConversation } from "@/modules/atendimento/actions";
 import {
+  PAGE,
   TABS,
   TAB_LABEL,
   getConversation,
@@ -15,6 +19,7 @@ import {
 } from "@/modules/atendimento/queries";
 import { AutoRefresh } from "@/modules/atendimento/ui/auto-refresh";
 import { Composer } from "@/modules/atendimento/ui/composer";
+import { ScheduledList } from "@/modules/atendimento/ui/scheduled-list";
 import { MessageList } from "@/modules/atendimento/ui/scroll-bottom";
 import { formatPhone } from "@/modules/crm/schema";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
@@ -37,6 +42,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 const TZ = "America/Sao_Paulo";
 const hour = (iso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: TZ });
 function shortWhen(iso: string) {
   const d = new Date(iso);
   const today = new Date().toLocaleDateString("pt-BR", { timeZone: TZ });
@@ -68,6 +74,7 @@ function Bubble({ m, names }: { m: MessageRow; names: Map<string, string> }) {
         m.kind === "unsupported" && "italic",
       )}
     >
+      {out && m.ai && <div className="mb-0.5 text-xs font-semibold">Assistente virtual</div>}
       {out && m.sender_id && <div className="mb-0.5 text-xs font-semibold">{names.get(m.sender_id) ?? "Equipe"}</div>}
       {m.body}
       <div className={cn("mt-0.5 text-right text-[11px]", !out && "text-muted-foreground")}>
@@ -94,10 +101,11 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
   const tab: Tab = (TABS as readonly string[]).includes(one("aba") ?? "") ? (one("aba") as Tab) : "pendentes";
   const q = (one("q") ?? "").slice(0, 80);
+  const show = Math.min(Math.max(Number(one("n")) || PAGE, PAGE), 1000);
   const cid = /^[0-9a-f-]{36}$/i.test(one("c") ?? "") ? one("c")! : null;
 
   const [list, counts, wa, members, open] = await Promise.all([
-    listConversations(s.org.id, s.userId, tab, q),
+    listConversations(s.org.id, s.userId, tab, q, show),
     inboxCounts(s.org.id, s.userId),
     whatsappChannel(createAdminClient(), s.org.id),
     teamMembers(s.org.id),
@@ -111,11 +119,13 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
     await supabase.from("conversations").update({ unread_count: 0 }).eq("id", open.conversation.id);
   }
 
-  const href = (o: { aba?: Tab; c?: string | null }) => {
+  const href = (o: { aba?: Tab; c?: string | null; n?: number }) => {
     const p = new URLSearchParams();
     p.set("aba", o.aba ?? tab);
     if (q) p.set("q", q);
     if (o.c) p.set("c", o.c);
+    const n = o.n ?? (o.aba && o.aba !== tab ? PAGE : show);
+    if (n > PAGE) p.set("n", String(n));
     return `/atendimento?${p}`;
   };
 
@@ -215,6 +225,15 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                 </Link>
               ))
             )}
+            {list.length === show && show < 1000 && (
+              <Link
+                href={href({ c: cid, n: show + PAGE })}
+                scroll={false}
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "my-1 w-full")}
+              >
+                Mostrar mais conversas
+              </Link>
+            )}
           </div>
         </section>
 
@@ -295,12 +314,42 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                   </Button>
                 </form>
               </header>
-              <MessageList count={open.messages.length}>
-                {open.messages.map((m) => (
-                  <Bubble key={m.id} m={m} names={names} />
+              <MessageList key={c.id} count={open.messages.length}>
+                {open.messages.map((m, i) => (
+                  <Fragment key={m.id}>
+                    {(i === 0 || dayOf(m.created_at) !== dayOf(open.messages[i - 1].created_at)) && (
+                      <div className="my-1 self-center text-xs font-medium text-muted-foreground">
+                        {dayOf(m.created_at)}
+                      </div>
+                    )}
+                    <Bubble m={m} names={names} />
+                  </Fragment>
                 ))}
               </MessageList>
+              {open.assistant && open.assistant.replies > 0 && (
+                <div className="flex items-start gap-3 border-t bg-brand-soft px-3 py-2.5 text-[13px] leading-5 sm:px-4">
+                  <p className="min-w-0 flex-1">
+                    <strong className="font-semibold">
+                      {open.assistant.state === "ativa" ? "Assistente virtual atendendo." : "Assistente virtual parou"}
+                      {open.assistant.state === "parada" &&
+                        `${open.assistant.reason ? `: ${STOP_LABEL[open.assistant.reason] ?? open.assistant.reason}` : ""}.`}
+                    </strong>{" "}
+                    {open.assistant.summary}
+                  </p>
+                  {open.assistant.state === "ativa" && c.status === "open" && (
+                    <form action={stopAssistant}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <Button variant="outline" size="sm" type="submit">
+                        Parar
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              )}
+              <ScheduledList id={c.id} items={open.scheduled} />
               <Composer
+                key={c.id}
+                canSchedule={web}
                 id={c.id}
                 disabled={c.status !== "open" || !win || !wa.channel}
                 reason={
