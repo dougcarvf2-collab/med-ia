@@ -34,7 +34,7 @@ export async function recordInbound(
   const variants = phoneVariants(m.from);
   let { data: contact } = await db
     .from("contacts")
-    .select("id,name,status,opt_out")
+    .select("id,name")
     .eq("organization_id", org)
     .in("phone", variants)
     .limit(1)
@@ -47,13 +47,13 @@ export async function recordInbound(
     const created = await db
       .from("contacts")
       .insert({ organization_id: org, name, phone: m.from, source: "whatsapp", created_by: null })
-      .select("id,name,status,opt_out")
+      .select("id,name")
       .single();
     if (created.error) {
       // corrida com outro webhook do mesmo número
       const again = await db
         .from("contacts")
-        .select("id,name,status,opt_out")
+        .select("id,name")
         .eq("organization_id", org)
         .in("phone", variants)
         .limit(1)
@@ -66,7 +66,7 @@ export async function recordInbound(
   // Conversa aberta (ou nova)
   let { data: conv } = await db
     .from("conversations")
-    .select("id,unread_count")
+    .select("id")
     .eq("contact_id", contact.id)
     .eq("status", "open")
     .maybeSingle();
@@ -74,12 +74,12 @@ export async function recordInbound(
     const created = await db
       .from("conversations")
       .insert({ organization_id: org, contact_id: contact.id })
-      .select("id,unread_count")
+      .select("id")
       .single();
     if (created.error) {
       const again = await db
         .from("conversations")
-        .select("id,unread_count")
+        .select("id")
         .eq("contact_id", contact.id)
         .eq("status", "open")
         .single();
@@ -88,41 +88,19 @@ export async function recordInbound(
   }
   if (!conv) throw new Error("conversation_upsert_failed");
 
-  const ins = await db.from("messages").insert({
-    organization_id: org,
-    conversation_id: conv.id,
-    direction: "in",
-    kind: m.kind,
-    body: m.body,
-    wa_message_id: m.waMessageId,
-    status: "received",
-    channel,
-    created_at: m.at.toISOString(),
+  // Mensagem, não lidas, pedido de "SAIR" e situação entram juntos: se algo falhar, a repetição refaz tudo.
+  const { data: saved, error } = await db.rpc("record_inbound_message", {
+    p_org: org,
+    p_conv: conv.id,
+    p_kind: m.kind,
+    p_body: m.body,
+    p_wa_id: m.waMessageId,
+    p_channel: channel,
+    p_at: m.at.toISOString(),
+    p_opt_out: m.kind === "text" && isOptOutReply(m.body),
   });
-  if (ins.error) {
-    if (ins.error.code === "23505") return "duplicate";
-    throw new Error("message_insert_failed");
-  }
-
-  await db
-    .from("conversations")
-    .update({
-      last_message_at: m.at.toISOString(),
-      last_inbound_at: m.at.toISOString(),
-      last_preview: m.body.slice(0, 140),
-      unread_count: (conv.unread_count ?? 0) + 1,
-    })
-    .eq("id", conv.id);
-
-  // "SAIR", "PARAR"…: o contato deixa de receber campanhas (a conversa segue normal).
-  if (m.kind === "text" && !contact.opt_out && isOptOutReply(m.body)) {
-    await db.from("contacts").update({ opt_out: true }).eq("id", contact.id);
-  }
-
-  // Contato novo ou inativo que escreve passa a "Em atendimento".
-  if (contact.status === "novo" || contact.status === "inativo") {
-    await db.from("contacts").update({ status: "em_atendimento" }).eq("id", contact.id);
-  }
+  if (error) throw new Error("message_insert_failed");
+  if (!saved) return "duplicate";
   return "ok";
 }
 

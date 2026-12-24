@@ -246,3 +246,11 @@ Pedido do dono do produto: ativar as automações, começando por mensagens conf
 - **NÃO executados:** envio pelo número real, Safari e Firefox.
 - **Publicada em 24/12:** migração 0014 aplicada e PR 11 no ar. Todas as automações seguem desligadas, por escolha do dono do produto, até a clínica revisar os textos.
 - **Ajustes depois da revisão:** a agenda mostra "Pediu para remarcar"; o texto do gatilho de situação avisa que mudanças do sistema também contam.
+
+## 2026-12-24 — Correções do relatório (bugs 1, 2, 5 e 7)
+Autorizada pelo dono do produto ("Publicar e corrigir os três").
+
+- **Contato excluído** não volta pela agenda do celular, por etiqueta nem por conversa antiga. Se escrever de novo ou for recadastrado, continua sem receber mensagens se tinha pedido (migração `0016_correcoes.sql`; guarda só um código do número).
+- **"Cancelar"** deixou de tirar a pessoa das mensagens.
+- **Mensagem recebida**, pedido de "SAIR", não lidas e situação são gravados juntos: uma falha no meio não perde mais o pedido. Resolve também a contagem de não lidas (bug 7).
+- **Pendente:** aplicar a 0016 antes de publicar. A 0015 (horários) segue sem aplicar.

@@ -10,7 +10,7 @@ Disparo de uma mensagem de **modelo aprovado pela Meta** para um grupo de contat
 
 ## Regras e proteção
 - Fora da janela de 24h o WhatsApp só aceita modelos aprovados; por isso a campanha não envia texto livre.
-- **Descadastro:** quem responde SAIR, PARAR, PARE, CANCELAR, DESCADASTRAR ou "não quero receber" deixa de receber campanhas; a equipe também marca na ficha do contato. Fica registrado no histórico.
+- **Descadastro:** quem responde SAIR, PARAR, PARE, DESCADASTRAR ou "não quero receber" deixa de receber campanhas; a equipe também marca na ficha do contato. Fica registrado no histórico. "Cancelar" não conta, porque quase sempre é sobre a consulta. Se o contato for excluído e voltar, o pedido continua valendo.
 - Envie só para quem autorizou (LGPD e política da Meta). Só assuntos administrativos.
 - Banco: `supabase/migrations/0006_campaigns.sql` (RLS: só owner/admin veem e criam; destinatários e contadores só o servidor altera). Teste: `supabase/tests/campaigns.sql`.
 
