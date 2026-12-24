@@ -25,4 +25,4 @@ Ações: mandar mensagem com `{nome}`, `{clinica}` e, na agenda, `{dia}` e `{hor
 ## Onde fica
 - Banco: `supabase/migrations/0014_automacoes.sql`; a função `run_automations` roda a cada troca com o WhatsApp (`src/modules/whatsapp/web-sync.ts`). Teste: `supabase/tests/automacoes.sql`.
 - Código: `src/modules/automacoes` e `src/app/(app)/automacoes`.
-- `supabase/migrations/0015_horarios.sql` (expediente e horário duplicado) **não está aplicada**: faltam as telas da agenda.
+- A `0015_horarios.sql` faz o gatilho "Marcado" valer também para horário remarcado.

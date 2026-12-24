@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayOf, dayRange, readAppointmentForm, timeOf, today, weekStart } from "./schema";
+import {
+  addDays,
+  dayOf,
+  dayRange,
+  freeSlots,
+  readAppointmentForm,
+  readHoursForm,
+  timeOf,
+  today,
+  weekdayOf,
+  weekStart,
+} from "./schema";
 
 describe("datas da agenda (fuso da clínica)", () => {
   it("hoje usa o fuso de Brasília, não UTC", () => {
@@ -45,5 +56,33 @@ describe("formulário de horário", () => {
     expect(readAppointmentForm(form({ day: "2026-13-40" })).success).toBe(false);
     expect(readAppointmentForm(form({ contactId: "" })).success).toBe(false);
     expect(readAppointmentForm(form({ duration: "600" })).success).toBe(false);
+  });
+});
+
+describe("horários do profissional", () => {
+  const read = (o: Record<string, string>) => {
+    const f = new FormData();
+    Object.entries(o).forEach(([k, v]) => f.set(k, v));
+    return readHoursForm(f);
+  };
+  it("lê dois períodos e trata vazio como folga", () => {
+    expect(read({ s1_1: "08:00", e1_1: "12:00", s1_2: "14:00", e1_2: "18:00", s2_1: "", e2_1: "" })).toEqual({
+      hours: [
+        { weekday: 1, start: 480, end: 720 },
+        { weekday: 1, start: 840, end: 1080 },
+      ],
+    });
+  });
+  it("recusa período pela metade, invertido ou misturado", () => {
+    expect(read({ s1_1: "08:00" })).toEqual({ error: "Segunda: preencha o início e o fim." });
+    expect(read({ s7_1: "12:00", e7_1: "08:00" })).toHaveProperty("error");
+    expect(read({ s1_1: "08:00", e1_1: "12:00", s1_2: "11:00", e1_2: "13:00" })).toHaveProperty("error");
+  });
+  it("sugere os horários livres mais próximos", () => {
+    const open = [{ start: 480, end: 720 }];
+    expect(freeSlots(open, [{ start: 540, end: 570 }], 30, 540)).toEqual(["08:15", "08:30", "09:30", "09:45"]);
+    expect(freeSlots(open, [{ start: 480, end: 720 }], 30, 540)).toEqual([]);
+    expect(freeSlots(open, [], 30, 540, 690)).toEqual(["11:30"]);
+    expect(weekdayOf("2026-12-27")).toBe(7);
   });
 });
