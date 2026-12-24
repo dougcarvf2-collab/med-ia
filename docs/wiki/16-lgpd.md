@@ -21,6 +21,9 @@ Depois da exclusão resta um código do número, sem nome nem telefone, para a a
 ## Prazo de guarda
 Configurações › Privacidade dos pacientes: 6 meses, 1, 2 ou 5 anos, ou sem prazo (padrão). Começa a valer 7 dias depois de salvar. Apaga mensagens e conversas vazias; contatos e horários ficam. Ler o QR code de novo não traz de volta o que passou do prazo.
 
+## Conversa apagada pela equipe
+Em Atendimento, responsável e administrador podem apagar uma conversa na hora (veja [Atendimento](09-whatsapp-atendimento.md)). Resta só um código de cada mensagem, sem texto nem telefone, para o celular não trazê-la de volta. Não substitui a exclusão do contato.
+
 ## Limpeza
 `purge_expired_data()` roda de hora em hora pelo `pg_cron` do Supabase (tarefa `medai-limpeza`). Conferir: `select * from cron.job_run_details order by start_time desc limit 5`.
 

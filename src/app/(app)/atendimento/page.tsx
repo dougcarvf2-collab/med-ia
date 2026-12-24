@@ -324,11 +324,15 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                     <span className="max-sm:sr-only">{c.status === "open" ? "Concluir" : "Reabrir"}</span>
                   </Button>
                 </form>
-                {assign && c.status === "open" && (
+                {((assign && c.status === "open") || can(s.role, "inbox:delete")) && (
                   <TransferMenu
+                    key={`opcoes-${c.id}`}
                     id={c.id}
+                    name={c.contact.name}
+                    deleteBack={can(s.role, "inbox:delete") ? href({ c: null }) : null}
+                    canAssign={assign && c.status === "open"}
                     assignee={c.assignee_id}
-                    canTake={c.assignee_id !== s.userId && !s.visiting}
+                    canTake={assign && c.status === "open" && c.assignee_id !== s.userId && !s.visiting}
                     members={members}
                   />
                 )}

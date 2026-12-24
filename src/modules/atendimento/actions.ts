@@ -218,6 +218,24 @@ export async function setConversationStatus(form: FormData) {
   done();
 }
 
+/** Apaga a conversa e as mensagens no MED.IA. O contato fica, e nada muda no celular da clínica. */
+export async function deleteConversation(id: string): Promise<{ error?: string }> {
+  const s = await requireOrgSession("inbox:delete");
+  const conv = uuid.safeParse(id);
+  if (!conv.success) return { error: "Conversa não encontrada." };
+  // O filtro pela clínica e o registro de quem apagou ficam na função.
+  const { data, error } = await createAdminClient().rpc("delete_conversation", {
+    p_org: s.org.id,
+    p_conv: conv.data,
+    p_actor: s.userId,
+  });
+  if (error) return { error: "Não foi possível apagar. Tente de novo." };
+  if (data === "enviando") return { error: "Uma mensagem desta conversa está sendo enviada. Tente de novo em instantes." };
+  // Já apagada por outra pessoa: o resultado é o mesmo.
+  done();
+  return {};
+}
+
 /* ---------- Conexão pelo WhatsApp Web, no servidor (owner/admin) ---------- */
 
 /** Situações em que a sessão acabou e só uma nova leitura resolve. */

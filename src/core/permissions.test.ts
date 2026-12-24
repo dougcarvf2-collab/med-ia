@@ -40,7 +40,10 @@ describe("permissões", () => {
     expect(PLANS.premium).toMatchObject({ ai: true, clinics: 1 });
     expect(PLANS.alpha.clinics).toBe(Infinity);
   });
-  it("a equipe usa o CRM, só owner e admin apagam contatos", () => {
+  it("a equipe usa o CRM, só owner e admin apagam contatos e conversas", () => {
+    expect(can("owner", "inbox:delete")).toBe(true);
+    expect(can("attendant", "inbox:delete")).toBe(false);
+    expect(can("doctor", "inbox:delete")).toBe(false);
     expect(can("attendant", "crm:edit")).toBe(true);
     expect(can("attendant", "crm:delete")).toBe(false);
     expect(can("admin", "crm:delete")).toBe(true);

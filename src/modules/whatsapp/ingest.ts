@@ -17,6 +17,12 @@ export async function ingestMessage(db: Admin, m: InboundMessage): Promise<"ok" 
   return recordInbound(db, account.organization_id as string, m);
 }
 
+/** A equipe apagou a conversa com esta mensagem: o celular pode mandá-la de novo, mas ela não volta. */
+async function removed(db: Admin, org: string, waMessageId: string) {
+  const { data } = await db.rpc("message_removed", { p_org: org, p_wa_id: waMessageId });
+  return data === true;
+}
+
 /**
  * Grava uma mensagem recebida na clínica: acha ou cria o contato, acha ou abre a conversa
  * e registra a mensagem. Repetições são ignoradas.
@@ -28,7 +34,7 @@ export async function recordInbound(
   channel: "cloud" | "web" = "cloud",
 ): Promise<"ok" | "duplicate"> {
   const { data: dup } = await db.from("messages").select("id").eq("wa_message_id", m.waMessageId).maybeSingle();
-  if (dup) return "duplicate";
+  if (dup || (await removed(db, org, m.waMessageId))) return "duplicate";
 
   // Contato
   const variants = phoneVariants(m.from);
@@ -122,6 +128,7 @@ export async function recordOutbound(
   },
   allChats = false,
 ): Promise<"ok" | "duplicate" | "not_contact"> {
+  if (await removed(db, org, m.waMessageId)) return "duplicate";
   const find = () =>
     db
       .from("contacts")

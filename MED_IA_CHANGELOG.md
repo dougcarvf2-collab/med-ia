@@ -283,3 +283,13 @@ Pedido do dono do produto. A exigência começa desligada e o admin master liga 
 - **Alterados:** src/core/auth/{mfa,session}.ts, src/core/organizations/actions.ts, src/app/admin/page.tsx, src/app/privacidade/page.tsx, docs/wiki/16-lgpd.md.
 - **Preservado:** quem cadastrou um aparelho continua protegido; senha vazada, cópia, exclusão e prazo de guarda sem mudança.
 - **Testes:** typecheck, testes unitários, build, testes de banco em PostgreSQL 16 local e telas no Chromium com login simulado.
+
+## 2026-12-24 — Apagar conversa no Atendimento
+Pedido do dono do produto.
+- **Novo:** ⋮ › Apagar conversa, com confirmação, para responsável e administrador, em conversas abertas e concluídas. Apaga só no MED.IA; o contato, o "SAIR" e o celular da clínica não mudam.
+- **O apagado não volta** quando o celular reenvia as conversas. A pessoa segue conhecida para as automações, e "Parar" a assistente continua valendo na próxima conversa. Campanha não manda outra mensagem no lugar da que foi apagada na fila.
+- **Criados:** supabase/migrations/0019_apagar_conversa.sql, supabase/tests/apagar_conversa.sql.
+- **Alterados:** src/app/(app)/atendimento/page.tsx, src/modules/atendimento/{actions.ts,ui/transfer-menu.tsx}, src/modules/whatsapp/ingest.ts, src/core/permissions.ts e teste, docs/wiki/{09,16}.
+- **Testes:** typecheck, 81 testes, build, 18 testes de banco em PostgreSQL 16 local e telas no Chromium (1280 e 360 px) sobre banco local, com login simulado.
+- **Não testados:** Supabase de produção e WhatsApp real.
+- **Pendente:** aplicar a migração 0019 e publicar.
