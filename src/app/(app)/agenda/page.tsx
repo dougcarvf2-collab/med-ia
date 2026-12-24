@@ -196,6 +196,7 @@ function ApptRow({ a, edit }: { a: Appointment; edit: boolean }) {
           {a.notes ? ` · ${a.notes}` : ""}
         </span>
       </div>
+      {a.wantsChange && <Badge tone="er">Pediu para remarcar</Badge>}
       {edit ? (
         <AutoSubmitSelect
           action={setAppointmentStatus}

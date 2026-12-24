@@ -244,4 +244,5 @@ Pedido do dono do produto: ativar as automações, começando por mensagens conf
 - **Preservado:** envio, campanhas, mensagem agendada, assistente (desligada) e agenda. Nenhuma automação vem ligada.
 - **Testes executados:** 14 testes SQL em PostgreSQL 16 local, desta vez em horário comercial (lembrete e retomada exercitados); typecheck; 74 testes unitários; next build; telas no Chromium em computador e celular, com login e WhatsApp **simulados**.
 - **NÃO executados:** envio pelo número real, Safari e Firefox.
-- **Pendente:** aplicar a 0014 antes de publicar; a clínica revisar os textos e ligar.
+- **Publicada em 24/12:** migração 0014 aplicada e PR 11 no ar. Todas as automações seguem desligadas, por escolha do dono do produto, até a clínica revisar os textos.
+- **Ajustes depois da revisão:** a agenda mostra "Pediu para remarcar"; o texto do gatilho de situação avisa que mudanças do sistema também contam.

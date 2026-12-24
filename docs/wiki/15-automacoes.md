@@ -6,7 +6,7 @@ Página **Automações** (`/automacoes`), para responsável, Administrador e Alp
 | Gatilho | Quando age |
 |---|---|
 | Horário da agenda | Marcado, cancelado, faltou ou concluído. Espera 1 minuto e confere se continua assim |
-| Situação do contato | A equipe move o contato no quadro ou na ficha. Espera 1 minuto e confere; uma vez por dia por pessoa |
+| Situação do contato | O contato entra na situação escolhida, pela equipe ou pelo sistema (quem é Novo e escreve passa para Em atendimento; horário marcado, Agendado; concluído, Paciente). Espera 1 minuto e confere; uma vez por dia por pessoa |
 | Etiqueta | Ganhou a etiqueta (MED.IA ou WhatsApp) depois de a automação ser ligada; uma vez por pessoa |
 | Falta de resposta | A última mensagem é da clínica e passaram as horas escolhidas (1 a 168). Não vale para quem tem horário marcado |
 | Palavra | A pessoa escreve uma das palavras ou frases |
@@ -14,7 +14,7 @@ Página **Automações** (`/automacoes`), para responsável, Administrador e Alp
 
 Ações: mandar mensagem com `{nome}`, `{clinica}` e, na agenda, `{dia}` e `{hora}`; pôr etiqueta; mudar a situação; passar a conversa para alguém.
 
-**Lembrete da véspera:** para horários aguardando confirmação. A resposta 1 confirma na agenda; 2 avisa que a equipe vai remarcar.
+**Lembrete da véspera:** para horários aguardando confirmação. A resposta 1 confirma na agenda; 2 avisa que a equipe vai remarcar, e a agenda mostra "Pediu para remarcar".
 
 ## Limites
 - O que a clínica inicia sai das 8h às 20h, com cerca de 1 minuto entre mensagens e até 100 em 24 horas. Resposta a palavra e primeira mensagem sai na hora.
