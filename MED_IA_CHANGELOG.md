@@ -209,3 +209,8 @@ Pedido do dono do produto: menos contato humano em coisas simples; escolhida a "
 - **Testes executados:** 64 testes unitários do site e 15 do conector, typecheck e next build; 11 testes SQL no PostgreSQL 16 local; navegador com WhatsApp e IA **simulados**: roteiro novo e repetição dos anteriores.
 - **NÃO executados:** respostas da IA real; número real.
 - **Pendente:** aplicar a 0012 antes de publicar; chave da Anthropic na Vercel; informações e perguntas da clínica; aviso de privacidade.
+
+## 2026-12-24 — Entrega 1 publicada; assistente em espera; base das automações sem IA (em andamento)
+- Migração 0012 aplicada em produção e PR 8 publicado. A assistente segue desligada, em espera a pedido do dono do produto.
+- Criados supabase/migrations/0013_automacoes.sql (horários do profissional, bloqueio de horário duplicado, lembrete com resposta e regras) e supabase/tests/automacoes.sql. **Não aplicada em produção e sem telas**: aguarda a decisão sobre o construtor de fluxos.
+- Testes: os 12 testes SQL passaram em PostgreSQL 16 local. Eles rodaram às 5h de Brasília: o envio do lembrete e da retomada só acontece de dia e ainda não foi exercitado.
