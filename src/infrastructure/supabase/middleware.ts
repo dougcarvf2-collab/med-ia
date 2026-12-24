@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = [
   "/login",
   "/recuperar-senha",
+  "/privacidade",
   "/auth/callback",
   "/api/whatsapp/webhook",
   "/api/campanhas/executar",

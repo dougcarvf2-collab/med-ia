@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { requireOrgSession } from "@/core/auth/session";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
-import { inviteMember, memberAccessLink, removeMember } from "@/core/organizations/actions";
+import { inviteMember, memberAccessLink, removeMember, resetMemberMfa } from "@/core/organizations/actions";
+import { withMfa } from "@/core/organizations/queries";
 import { PLANS, ROLE_LABEL, assignableRoles, can, managesRole, type Role } from "@/core/permissions";
 import { Alert } from "@/shared/ui/alert";
 import { Avatar } from "@/shared/ui/avatar";
@@ -42,6 +43,9 @@ export default async function TeamPage() {
       ? await createAdminClient().from("account_members").select("user_id").in("user_id", rows.map((r) => r.user_id))
       : { data: [] };
   const alphaIds = new Set((alphas ?? []).map((a) => a.user_id));
+  const manageable = (m: (typeof rows)[number]) =>
+    manage && m.user_id !== s.userId && !alphaIds.has(m.user_id) && managesRole(s.role, m.role, alpha);
+  const protectedIds = await withMfa(rows.filter(manageable).map((m) => m.user_id));
 
   return (
     <>
@@ -76,7 +80,7 @@ export default async function TeamPage() {
                   <Badge tone={m.role === "attendant" ? "" : "br"}>{alphaIds.has(m.user_id) ? "Alpha" : ROLE_LABEL[m.role]}</Badge>
                 </Td>
                 <Td>
-                  {manage && m.user_id !== s.userId && !alphaIds.has(m.user_id) && managesRole(s.role, m.role, alpha) && (
+                  {manageable(m) && (
                     <div className="flex flex-wrap items-start justify-end gap-2">
                       <Form
                         action={memberAccessLink}
@@ -87,6 +91,17 @@ export default async function TeamPage() {
                       >
                         <input type="hidden" name="userId" value={m.user_id} />
                       </Form>
+                      {protectedIds.has(m.user_id) && (
+                        <Form
+                          action={resetMemberMfa}
+                          submit="Tirar código do login"
+                          variant="secondary"
+                          size="sm"
+                          className="flex max-w-96 flex-col gap-2"
+                        >
+                          <input type="hidden" name="userId" value={m.user_id} />
+                        </Form>
+                      )}
                       <form action={removeMember}>
                         <input type="hidden" name="userId" value={m.user_id} />
                         <Button variant="destructive" size="sm" type="submit">

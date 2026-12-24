@@ -29,6 +29,8 @@ const PERMISSIONS = {
   "campaigns:manage": ["owner", "admin"],
   "automations:manage": ["owner", "admin"],
   "ai:manage": ["owner", "admin"],
+  /** LGPD: cópia dos dados do contato e prazo de guarda. A exclusão usa crm:delete. */
+  "privacy:manage": ["owner", "admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

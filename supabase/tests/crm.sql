@@ -115,25 +115,17 @@ begin
 exception when unique_violation then null;
 end $$;
 
--- atendente não apaga contato
+-- ninguém apaga contato direto, nem o dono: a exclusão é do servidor, com espera de 7 dias (0017, lgpd.sql)
 do $$
-declare n int;
+declare u text;
 begin
-  delete from public.contacts;
-  get diagnostics n = row_count;
-  if n <> 0 then raise exception 'FALHOU: atendente apagou contato'; end if;
-end $$;
-
--- dono de A apaga; dono de B continua com o seu
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
-do $$
-declare n int;
-begin
-  delete from public.contacts;
-  get diagnostics n = row_count;
-  if n <> 1 then raise exception 'FALHOU: dono de A apagou % contatos (esperado 1)', n; end if;
+  foreach u in array array[current_setting('request.jwt.claim.sub'), '00000000-0000-0000-0000-0000000000a1'] loop
+    perform set_config('request.jwt.claim.sub', u, true);
+    begin
+      delete from public.contacts;
+      raise exception 'FALHOU: % apagou contato direto', u;
+    exception when insufficient_privilege then null; end;
+  end loop;
 end $$;
 
 reset role;

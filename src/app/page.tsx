@@ -272,9 +272,14 @@ export default async function Home() {
               © {new Date().getFullYear()} MED.IA · Atendimento administrativo para clínicas. Fotos ilustrativas,
               criadas por IA.
             </span>
-            <Link href="/login" className="text-[13px] font-medium text-[#4fd1c9] hover:underline">
-              Área da clínica
-            </Link>
+            <span className="flex gap-5 text-[13px] font-medium text-[#4fd1c9]">
+              <Link href="/privacidade" className="hover:underline">
+                Privacidade
+              </Link>
+              <Link href="/login" className="hover:underline">
+                Área da clínica
+              </Link>
+            </span>
           </div>
         </div>
       </footer>
