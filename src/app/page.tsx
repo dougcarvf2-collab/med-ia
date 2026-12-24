@@ -21,7 +21,6 @@ export const metadata: Metadata = {
   title: { absolute: "MED.IA · Atendimento, contatos e agenda para clínicas" },
   description:
     "WhatsApp com toda a equipe, contatos com histórico e agenda: o atendimento administrativo da clínica em um só lugar.",
-  icons: { icon: "/marca/med-ia-simbolo.svg" },
 };
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-6";

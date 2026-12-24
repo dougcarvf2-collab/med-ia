@@ -156,3 +156,11 @@ Pedido do dono do produto: refazer só a página antes do login, com imagens, an
 - **Testes executados:** typecheck, 50 testes unitários e next build; página no Chromium em computador, tablet, celular, modo escuro, movimento reduzido e sem JavaScript.
 - **NÃO executados:** Safari e Firefox.
 - **Pendente (dono do produto):** depoimentos reais com autorização; aprovação da logo.
+
+## 2026-12-23 — Logo e favicon no sistema interno
+Pedido do dono do produto: levar a identidade visual (logo e favicon) para a parte interna do sistema.
+- **Alterados:** src/shared/ui/logo.tsx (passa a ter a logo nova; o símbolo anterior sai), shell.tsx e auth-layout.tsx (versão para fundo escuro), src/app/_home/brand-logo.tsx (reaproveita a mesma logo), src/app/page.tsx (o favicon deixa de ser só desta página).
+- **Criados:** src/app/{favicon.ico,icon.svg,apple-icon.png}, usados em todas as páginas.
+- **Preservado:** cores, menu, textos e regras de negócio; ícone da extensão do Chrome.
+- **Testes executados:** typecheck, 51 testes unitários e next build; 13 telas no Chromium em computador, e login, painel e admin em celular e modo escuro, com dados fictícios.
+- **NÃO executados:** Safari, Firefox e atalho na tela inicial de um celular real.
