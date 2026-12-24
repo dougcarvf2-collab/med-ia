@@ -265,7 +265,7 @@ Autorizada pelo dono do produto ("autorizado"). A 0016 foi aplicada e o PR 13 pu
 - **Fora desta entrega:** lembrete por e-mail, que depende de domínio próprio e serviço de envio.
 - **Pendente:** aplicar a migração `0015_horarios.sql` antes de publicar.
 
-## 2026-12-24 — Etapa 2 (LGPD) — aguardando aprovação para publicar
+## 2026-12-24 — Etapa 2 (LGPD) — publicada
 Autorizada pelo dono do produto ("Autorizar etapa 2"). A 0015 (etapa 3, horários) foi aplicada e publicada antes, em 24/12.
 - **Login em duas etapas** por aplicativo de códigos: obrigatório para admin master, Alpha e responsável, opcional para os demais; conferido no site e no banco. Senha nova é recusada se estiver em vazamento conhecido.
 - **Cópia dos dados** do contato em arquivo, **exclusão com espera de 7 dias** (antes era na hora) e **prazo de guarda** das mensagens por clínica, com limpeza automática. Tudo registrado.
@@ -276,3 +276,10 @@ Autorizada pelo dono do produto ("Autorizar etapa 2"). A 0015 (etapa 3, horário
 - **Testes:** typecheck, 81 testes, build, 16 testes de banco em PostgreSQL 16 local e telas no Chromium (1280 e 360 px) com login simulado.
 - **Não testados:** aplicativo de códigos no Supabase real, consulta real ao Have I Been Pwned, tarefa do pg_cron (não existe no banco local).
 - **Pendências:** revisão do advogado; empresa, encarregado e e-mail de privacidade; escolher o que importar da agenda; CSP; bibliotecas com alerta (exigem versões novas do Next e do Zod).
+
+## 2026-12-24 — Código do celular no login passa a ser opcional
+Pedido do dono do produto. A exigência começa desligada e o admin master liga ou desliga em Administração; a mudança fica registrada.
+- **Criados:** supabase/migrations/0018_codigo_no_login.sql, supabase/tests/codigo_no_login.sql.
+- **Alterados:** src/core/auth/{mfa,session}.ts, src/core/organizations/actions.ts, src/app/admin/page.tsx, src/app/privacidade/page.tsx, docs/wiki/16-lgpd.md.
+- **Preservado:** quem cadastrou um aparelho continua protegido; senha vazada, cópia, exclusão e prazo de guarda sem mudança.
+- **Testes:** typecheck, testes unitários, build, testes de banco em PostgreSQL 16 local e telas no Chromium com login simulado.

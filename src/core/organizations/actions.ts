@@ -128,6 +128,27 @@ export async function changePlan(_: FormState, form: FormData): Promise<FormStat
   return { ok: `Plano mudado para ${PLANS[plan].label}.` };
 }
 
+/** Liga ou desliga a exigência do código do celular para admin master, Alpha e responsável. */
+export async function setMfaRequired(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireMaster();
+  const required = form.get("required") === "on";
+  const { data, error } = await createAdminClient()
+    .from("platform_settings")
+    .update({ mfa_required: required, updated_at: new Date().toISOString() })
+    .eq("id", true)
+    .select("id");
+  if (error || !data?.length) return { error: "Não foi possível salvar. Tente de novo." };
+  await audit({
+    organizationId: null,
+    actorId: actor.userId,
+    action: "platform.mfa_required",
+    entity: "platform_settings",
+    meta: { required },
+  });
+  revalidatePath("/", "layout");
+  return { ok: required ? "Código obrigatório ligado." : "Código obrigatório desligado." };
+}
+
 /** Classifica uma pessoa da equipe de qualquer clínica: Alpha, responsável, médico ou atendente. */
 export async function setMemberRole(_: FormState, form: FormData): Promise<FormState> {
   const actor = await requireMaster();

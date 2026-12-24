@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CLINIC_COOKIE } from "@/core/organizations/clinic";
 import { createClient } from "@/infrastructure/supabase/server";
-import { mfaState, verifiedFactors, type MfaState } from "@/core/auth/mfa";
+import { isMfaRequired, mfaState, verifiedFactors, type MfaState } from "@/core/auth/mfa";
 import { can, type Permission, type Plan, type Role } from "@/core/permissions";
 
 export type SessionContext = {
@@ -26,7 +26,7 @@ export type SessionContext = {
   access: "team" | "alpha" | "master";
   /** Segunda etapa do login. Fora de "ok", nenhuma tela com dados abre (requireLogin). */
   mfa: MfaState;
-  /** Admin master, Alpha e responsável só entram com o código do aplicativo. */
+  /** Admin master, Alpha e responsável só entram com o código do aplicativo, quando o admin master liga essa exigência. */
   mfaRequired: boolean;
   /** Aparelhos com o aplicativo de códigos cadastrado. */
   devices: { id: string; name: string }[];
@@ -63,7 +63,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   const mine = (memberships ?? []).map((m) => ({ ...(m.organizations as unknown as Org), role: m.role as Role }));
   const isMaster = profile?.is_super_admin ?? false;
   const account = alpha?.accounts as unknown as { id: string; name: string } | undefined;
-  const mfaRequired = isMaster || Boolean(account) || mine.some((o) => o.role === "owner");
+  const administers = isMaster || Boolean(account) || mine.some((o) => o.role === "owner");
+  const mfaRequired = administers && (await isMfaRequired(supabase));
   const mfa = await mfaState(supabase, user, mfaRequired);
   const [{ data: network }, { data: entered }] = await Promise.all([
     account

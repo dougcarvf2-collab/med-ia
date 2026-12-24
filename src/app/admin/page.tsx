@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { isMfaRequired } from "@/core/auth/mfa";
 import { requireMaster } from "@/core/auth/session";
-import { changePlan, createClinic, createOrganization } from "@/core/organizations/actions";
+import { changePlan, createClinic, createOrganization, setMfaRequired } from "@/core/organizations/actions";
 import { PLANS, PLAN_KEYS, type Plan } from "@/core/permissions";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
+import { createClient } from "@/infrastructure/supabase/server";
 import { NUMBER_COLS, NumberCell, type ClinicNumber } from "@/modules/whatsapp/number-cell";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
@@ -25,11 +27,14 @@ type Account = {
 
 export default async function MasterPage() {
   await requireMaster();
-  const { data, error } = await createAdminClient()
-    .from("accounts")
-    .select(`id,name,plan,organizations(id,name,status,memberships(count),${NUMBER_COLS})`)
-    .order("created_at", { ascending: false })
-    .order("name", { referencedTable: "organizations" });
+  const [{ data, error }, mfaRequired] = await Promise.all([
+    createAdminClient()
+      .from("accounts")
+      .select(`id,name,plan,organizations(id,name,status,memberships(count),${NUMBER_COLS})`)
+      .order("created_at", { ascending: false })
+      .order("name", { referencedTable: "organizations" }),
+    createClient().then(isMfaRequired),
+  ]);
   if (error) throw new Error("accounts_list_failed");
   const accounts = (data ?? []) as unknown as Account[];
   const clinics = accounts.flatMap((a) => a.organizations);
@@ -136,6 +141,20 @@ export default async function MasterPage() {
               <Field label="Nome do responsável" name="ownerName" />
               <Field label="E-mail do responsável" name="ownerEmail" type="email" autoComplete="off" />
             </div>
+          </Form>
+        </CardContent>
+      </Card>
+      <Card className="w-full max-w-2xl">
+        <CardHeader
+          title="Código do celular no login"
+          description="Ligado, admin master, Alpha e responsáveis só entram com um aplicativo como o Microsoft Authenticator. Desligado, cada pessoa decide em Segurança do acesso."
+        />
+        <CardContent>
+          <Form action={setMfaRequired} submit="Salvar" variant="secondary" size="sm">
+            <label className="flex items-center gap-2.5 font-medium">
+              <input type="checkbox" name="required" defaultChecked={mfaRequired} key={String(mfaRequired)} className="size-4 accent-primary" />
+              Exigir o código de quem administra
+            </label>
           </Form>
         </CardContent>
       </Card>

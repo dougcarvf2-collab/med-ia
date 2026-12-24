@@ -3,7 +3,8 @@
 A clínica é a controladora dos dados e o MED.IA, o operador. O MED.IA não é prontuário. Termos, contrato e plano de incidente estão em um documento à parte, para o advogado revisar antes do uso.
 
 ## Login em duas etapas
-- Obrigatório para admin master, Alpha e responsável; opcional para os demais, em **Segurança do acesso** (menu do nome). Aceita até 3 aparelhos.
+- Opcional para todos em **Segurança do acesso** (menu do nome), com até 3 aparelhos. O admin master pode torná-lo obrigatório para admin master, Alpha e responsável em **Administração › Código do celular no login**. Começa desligado (`platform_settings`, migração 0018).
+- Desligar não remove aparelhos: quem cadastrou um segue digitando o código até removê-lo.
 - O site só abre telas com dados com `mfa` em `ok` (`requireLogin`, em `src/core/auth/session.ts`). No banco, `mfa_ok()` faz o mesmo para quem já cadastrou um aparelho, mesmo falando direto com a API.
 - **Perdeu o celular:** quem administra usa "Tirar código do login" em Equipe; o admin master, em Administração › clínica. Cada retirada fica registrada. Se for o único admin master, tire o fator em Supabase › Authentication › Users.
 - Senha nova é comparada com vazamentos conhecidos (Have I Been Pwned, gratuito). Só saem 5 caracteres do código da senha; se o serviço não responder em 3 segundos, a troca segue.
