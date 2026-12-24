@@ -97,6 +97,7 @@ export const appointmentInput = z
       .trim()
       .max(500, "Use no máximo 500 caracteres.")
       .transform((v) => (v === "" ? null : v)),
+    fitIn: z.boolean(),
   })
   .transform((v) => ({ ...v, startsAt: new Date(`${v.day}T${v.time}:00${OFFSET}`).toISOString() }));
 
@@ -110,5 +111,53 @@ export function readAppointmentForm(form: FormData) {
     kind: str("kind") || "consulta",
     professionalId: str("professionalId"),
     notes: str("notes"),
+    fitIn: form.get("fitIn") === "on",
   });
+}
+
+/* ---------- Horários de cada profissional ---------- */
+
+/** Minutos desde a meia-noite. `weekday`: 1 = segunda. */
+export type Period = { start: number; end: number };
+export type Hours = Period & { weekday: number };
+export const WEEKDAYS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"] as const;
+export const PERIODS = [1, 2] as const;
+
+export const toMin = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const toTime = (min: number) =>
+  `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+export const weekdayOf = (day: string) => new Date(day + "T12:00:00Z").getUTCDay() || 7;
+
+/** Lê `s{dia}_{período}` e `e{dia}_{período}`. Período vazio é folga. */
+export function readHoursForm(form: FormData): { hours: Hours[] } | { error: string } {
+  const hours: Hours[] = [];
+  for (const [i, name] of WEEKDAYS.entries()) {
+    const day: Hours[] = [];
+    for (const p of PERIODS) {
+      const [a, b] = ["s", "e"].map((k) => String(form.get(`${k}${i + 1}_${p}`) ?? ""));
+      if (!a && !b) continue;
+      if (![a, b].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return { error: `${name}: preencha o início e o fim.` };
+      const [start, end] = [toMin(a), toMin(b)];
+      if (end <= start) return { error: `${name}: o fim precisa ser depois do início.` };
+      if (day.some((d) => start < d.end && end > d.start)) return { error: `${name}: os dois períodos se misturam.` };
+      day.push({ weekday: i + 1, start, end });
+    }
+    hours.push(...day);
+  }
+  return { hours };
+}
+
+/** Até quatro inícios livres, os mais próximos do horário pedido, em ordem. */
+export function freeSlots(open: Period[], busy: Period[], duration: number, wanted: number, from = 0): string[] {
+  const free: number[] = [];
+  for (const w of open) {
+    for (let t = w.start; t + duration <= w.end; t += 15) {
+      if (t >= from && !busy.some((b) => t < b.end && t + duration > b.start)) free.push(t);
+    }
+  }
+  return free
+    .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))
+    .slice(0, 4)
+    .sort((a, b) => a - b)
+    .map(toTime);
 }

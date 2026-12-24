@@ -17,12 +17,13 @@ import {
   today,
   weekStart,
 } from "@/modules/agenda/schema";
+import { teamMembers } from "@/modules/atendimento/queries";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, TONE_FILL, TONE_SOFT, type Tone } from "@/shared/ui/badge";
 import { buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/ui/cn";
-import { AutoSubmitSelect } from "@/shared/ui/auto-submit";
+import { AutoSubmitSelect, FilterSelect } from "@/shared/ui/auto-submit";
 import { Icon } from "@/shared/ui/icons";
 import { EmptyState, PageHeader, Segmented, StatCard, StatGrid } from "@/shared/ui/page-parts";
 
@@ -31,8 +32,8 @@ export const metadata: Metadata = { title: "Agenda" };
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const STATUS_OPTIONS = APPT_STATUS.map((k) => [k, APPT_STATUS_LABEL[k]] as const);
 
-function href(day: string, view: "dia" | "semana") {
-  return `/agenda?dia=${day}${view === "semana" ? "&ver=semana" : ""}`;
+function hrefFor(day: string, view: "dia" | "semana", prof: string) {
+  return `/agenda?dia=${day}${view === "semana" ? "&ver=semana" : ""}${prof ? `&prof=${prof}` : ""}`;
 }
 
 export default async function AgendaPage({ searchParams }: { searchParams: SP }) {
@@ -45,7 +46,12 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
   const day = isDay(one("dia")) ? (one("dia") as string) : now;
   const from = view === "semana" ? weekStart(day) : day;
   const days = view === "semana" ? 7 : 1;
-  const items = await listAppointments(s.org.id, from, days);
+  // O médico só vê os próprios horários: não há o que filtrar.
+  const team = edit ? await teamMembers(s.org.id) : [];
+  const prof = team.find((m) => m.id === one("prof"))?.id ?? "";
+  const href = (d: string, v: "dia" | "semana") => hrefFor(d, v, prof);
+  const items = await listAppointments(s.org.id, from, days, prof || undefined);
+  const newHref = `/agenda/novo?dia=${day}${prof ? `&prof=${prof}` : ""}`;
   const step = view === "semana" ? 7 : 1;
 
   const active = items.filter((a) => a.status !== "cancelado");
@@ -85,11 +91,36 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
           ]}
         />
         {edit && (
-          <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
+          <Link href={newHref} className={buttonVariants()}>
             <Icon name="plus" /> Novo horário
           </Link>
         )}
       </PageHeader>
+
+      {edit && (
+        <div className="flex flex-wrap items-center gap-3">
+          <form action="/agenda" className="w-full sm:w-64">
+            <input type="hidden" name="dia" value={day} />
+            {view === "semana" && <input type="hidden" name="ver" value="semana" />}
+            <FilterSelect name="prof" defaultValue={prof} aria-label="Filtrar por profissional">
+              <option value="">Todos os profissionais</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </FilterSelect>
+          </form>
+          {can(s.role, "team:manage") && (
+            <Link
+              href={`/agenda/horarios${prof ? `?prof=${prof}` : ""}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Icon name="clock" /> Horários de atendimento
+            </Link>
+          )}
+        </div>
+      )}
 
       <StatGrid>
         <StatCard label="Horários" value={counts.total} icon="cal" />
@@ -106,7 +137,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
               title="Nenhum horário neste dia"
               action={
                 edit && (
-                  <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
+                  <Link href={newHref} className={buttonVariants()}>
                     <Icon name="plus" /> Novo horário
                   </Link>
                 )
@@ -149,7 +180,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
                   list.map((a) => (
                     <Link
                       key={a.id}
-                      href={`/contatos/${a.contact.id}`}
+                      href={edit ? `/agenda/${a.id}` : `/contatos/${a.contact.id}`}
                       title={APPT_STATUS_LABEL[a.status]}
                       className={cn(
                         "flex min-w-0 flex-col rounded-lg px-2.5 py-1.5 text-[13px] leading-4.5 transition-shadow hover:shadow-md",
@@ -194,6 +225,7 @@ function ApptRow({ a, edit }: { a: Appointment; edit: boolean }) {
           {APPT_KIND_LABEL[a.kind]}
           {a.professional ? ` · ${a.professional}` : ""}
           {a.notes ? ` · ${a.notes}` : ""}
+          {a.reminded && a.status === "agendado" && !a.wantsChange ? " · Lembrete enviado" : ""}
         </span>
       </div>
       {a.wantsChange && <Badge tone="er">Pediu para remarcar</Badge>}
@@ -210,6 +242,15 @@ function ApptRow({ a, edit }: { a: Appointment; edit: boolean }) {
         />
       ) : (
         <Badge tone={tone}>{APPT_STATUS_LABEL[a.status]}</Badge>
+      )}
+      {edit && (
+        <Link
+          href={`/agenda/${a.id}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+          aria-label={`Editar ou remarcar o horário de ${a.contact.name}`}
+        >
+          Editar
+        </Link>
       )}
     </li>
   );

@@ -254,3 +254,13 @@ Autorizada pelo dono do produto ("Publicar e corrigir os três").
 - **"Cancelar"** deixou de tirar a pessoa das mensagens.
 - **Mensagem recebida**, pedido de "SAIR", não lidas e situação são gravados juntos: uma falha no meio não perde mais o pedido. Resolve também a contagem de não lidas (bug 7).
 - **Pendente:** aplicar a 0016 antes de publicar. A 0015 (horários) segue sem aplicar.
+
+## 2026-12-24 — Etapa 3 (agenda e lembretes)
+Autorizada pelo dono do produto ("autorizado"). A 0016 foi aplicada e o PR 13 publicado antes desta etapa.
+
+- **Editar e remarcar** horário, com volta para "Aguardando confirmação", novo lembrete e aviso da data nova.
+- **Horários de atendimento** por profissional, bloqueio de horário duplicado (profissional ou contato), sugestão dos livres e **encaixe**.
+- **Agenda:** filtro por profissional, "Lembrete enviado" e erro visível ao mudar a situação.
+- **Correção:** horário de quem saiu da equipe não trava mais ao mudar de situação.
+- **Fora desta entrega:** lembrete por e-mail, que depende de domínio próprio e serviço de envio.
+- **Pendente:** aplicar a migração `0015_horarios.sql` antes de publicar.

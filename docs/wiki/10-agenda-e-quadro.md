@@ -9,7 +9,11 @@ Pedido do dono do produto: ver o sistema com dados, a agenda e um quadro kanban 
 - Regras automáticas: ao marcar, contato "Novo" ou "Em atendimento" vira "Agendado"; horário "Concluído" torna o contato "Paciente".
 - Fuso: America/Sao_Paulo (UTC-3).
 - Banco: `supabase/migrations/0005_agenda.sql` (tabela `appointments`, RLS por clínica, profissional precisa ser da equipe, só owner/admin apagam). Teste: `supabase/tests/agenda.sql`.
-- Ainda não tem: bloqueio de horário duplicado, horários de funcionamento.
+- **Editar e remarcar** (`/agenda/[id]`): botão Editar em cada horário. Mudar o dia ou a hora volta a situação para "Aguardando confirmação", vale outro lembrete e, se a automação "Horário marcado" estiver ligada, avisa a data nova.
+- **Horários de atendimento** (`/agenda/horarios`, responsável e administrador): até dois períodos por dia para cada pessoa da equipe. Sem nada preenchido, não há limite.
+- **Horário duplicado:** o mesmo profissional ou o mesmo contato não pode ter dois horários que se cruzam; a tela sugere os livres do dia. **Encaixe** libera. Cancelado e faltou não ocupam. Banco: `supabase/migrations/0015_horarios.sql`; teste: `supabase/tests/horarios.sql`.
+- **Filtro por profissional** e aviso "Lembrete enviado" ou "Pediu para remarcar" em cada horário. O lembrete é ligado em Automações.
+- Ainda não tem: lembrete por e-mail (depende de domínio próprio e serviço de envio).
 
 ## Quadro de contatos (`/contatos/quadro`)
 - Colunas por situação (Novo, Em atendimento, Agendado, Paciente, Inativo). Arraste o cartão no computador ou use "Mover para" no celular; a mudança grava no histórico do contato.
