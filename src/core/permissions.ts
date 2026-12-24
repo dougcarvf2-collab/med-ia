@@ -23,6 +23,8 @@ const PERMISSIONS = {
   "inbox:view": ["owner", "admin", "doctor", "attendant"],
   "inbox:assign": ["owner", "admin", "attendant"],
   "inbox:reply": ["owner", "admin", "doctor", "attendant"],
+  /** Apaga a conversa para toda a clínica, sem volta. */
+  "inbox:delete": ["owner", "admin"],
   "whatsapp:manage": ["owner", "admin"],
   "agenda:view": ["owner", "admin", "doctor", "attendant"],
   "agenda:edit": ["owner", "admin", "attendant"],

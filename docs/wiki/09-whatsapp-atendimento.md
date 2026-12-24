@@ -17,6 +17,7 @@
 - Status das mensagens enviadas: Enviando → Enviada → Entregue → Lida (ou Falhou, com o motivo da Meta). Um status atrasado não desfaz um mais novo.
 - Transferência, conclusão e reabertura ficam registradas na conversa.
 - **Mensagem agendada** (relógio ao lado de Enviar, só pelo WhatsApp Web): dia e hora de Brasília, com editar e cancelar na própria conversa. Sai pelo servidor na hora marcada, mesmo que o paciente já tenha escrito. Com o WhatsApp desconectado, espera até 12 horas; depois aparece como não enviada.
+- **Apagar conversa** (⋮ › Apagar conversa, com confirmação; responsável e administrador): apaga a conversa e as mensagens no MED.IA, sem volta, e cancela o que estava agendado ou na fila. O contato, o pedido de SAIR e o celular da clínica não mudam. Ler o QR code de novo não traz de volta o que foi apagado; se a pessoa escrever, abre uma conversa nova. Fica registrado quem apagou (`conversation.deleted`). Banco: `supabase/migrations/0019_apagar_conversa.sql`; teste: `supabase/tests/apagar_conversa.sql`.
 
 ## Segurança
 - O webhook só grava algo com **assinatura válida** (`X-Hub-Signature-256` com o segredo do app). Repetições da Meta são ignoradas.
