@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireMaster } from "@/core/auth/session";
-import { enterClinic, setMemberRole, setOrganizationStatus } from "@/core/organizations/actions";
+import { enterClinic, resetMemberMfa, setMemberRole, setOrganizationStatus } from "@/core/organizations/actions";
+import { withMfa } from "@/core/organizations/queries";
 import { PLANS, ROLE_LABEL, type Plan, type Role } from "@/core/permissions";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { Avatar } from "@/shared/ui/avatar";
@@ -14,7 +15,7 @@ import { PageHeader } from "@/shared/ui/page-parts";
 export const metadata: Metadata = { title: "Gerenciar clínica" };
 
 export default async function MasterClinicPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireMaster();
+  const s = await requireMaster();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = createAdminClient();
@@ -25,9 +26,10 @@ export default async function MasterClinicPage({ params }: { params: Promise<{ i
   if (error || teamError) throw new Error("clinic_failed");
   if (!clinic) notFound();
   const ids = members.map((m) => m.user_id);
-  const [{ data: people }, { data: alphas }] = await Promise.all([
+  const [{ data: people }, { data: alphas }, protectedIds] = await Promise.all([
     db.from("profiles").select("id,full_name").in("id", ids),
     db.from("account_members").select("user_id").eq("account_id", clinic.account_id),
+    withMfa(ids.filter((u) => u !== s.userId)),
   ]);
   const names = new Map((people ?? []).map((p) => [p.id, p.full_name as string | null]));
   const alphaIds = new Set((alphas ?? []).map((a) => a.user_id));
@@ -101,6 +103,18 @@ export default async function MasterClinicPage({ params }: { params: Promise<{ i
                       ))}
                     </NativeSelect>
                   </Form>
+                  {protectedIds.has(m.user_id) && (
+                    <Form
+                      action={resetMemberMfa}
+                      submit="Tirar código do login"
+                      variant="secondary"
+                      size="sm"
+                      className="flex flex-col gap-2 sm:max-w-44"
+                    >
+                      <input type="hidden" name="org" value={clinic.id} />
+                      <input type="hidden" name="userId" value={m.user_id} />
+                    </Form>
+                  )}
                 </li>
               );
             })}

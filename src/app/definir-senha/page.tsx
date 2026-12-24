@@ -9,7 +9,9 @@ export const metadata: Metadata = { title: "Criar senha" };
 
 export default async function SetPasswordPage() {
   // Chega aqui pelo link de convite ou de recuperação, já com sessão.
-  if (!(await getSession())) redirect("/login?erro=link");
+  const s = await getSession();
+  if (!s) redirect("/login?erro=link");
+  if (s.mfa === "verify") redirect("/seguranca?next=senha");
   return (
     <AuthLayout>
       <AuthTitle title="Criar senha">Use pelo menos 10 caracteres.</AuthTitle>

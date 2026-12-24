@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
-import { getSession, requireOrgSession, requireMaster } from "@/core/auth/session";
+import { requireLogin, requireOrgSession, requireMaster } from "@/core/auth/session";
 import { audit } from "@/core/audit";
 import { PLANS, assignableRoles, managesRole, type Role } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
@@ -179,8 +179,7 @@ export async function enterClinic(_: FormState, form: FormData): Promise<FormSta
 
 /** Nova clínica: o Alpha cria na própria conta; o admin master, em qualquer conta Alpha. */
 export async function createClinic(_: FormState, form: FormData): Promise<FormState> {
-  const s = await getSession();
-  if (!s) redirect("/login");
+  const s = await requireLogin();
   const account = s.isMaster ? uuid.safeParse(form.get("account")).data : undefined;
   const target = account ?? s.alphaAccount?.id;
   if (!target) return { error: "Só conta no plano Alpha pode criar mais clínicas." };
@@ -214,8 +213,7 @@ async function chooseClinic(id: string) {
 }
 
 export async function openClinic(form: FormData) {
-  const s = await getSession();
-  if (!s) redirect("/login");
+  const s = await requireLogin();
   const clinic = s.clinics.find((c) => c.id === form.get("id"));
   if (!clinic) return;
   await chooseClinic(clinic.id);
@@ -343,6 +341,36 @@ export async function memberAccessLink(_: FormState, form: FormData): Promise<Fo
     entityId: userId.data,
   });
   return { ok: `Mande este link para ${email}. Ele abre a tela de nova senha, vale uma vez e expira:`, link };
+}
+
+/**
+ * Tira o código do login de quem perdeu o celular. A pessoa volta a entrar só com a senha e, se administra a
+ * clínica, cadastra o aparelho novo na próxima entrada. Admin master (com `org`): qualquer pessoa da clínica.
+ */
+export async function resetMemberMfa(_: FormState, form: FormData): Promise<FormState> {
+  const userId = uuid.safeParse(form.get("userId"));
+  const byMaster = uuid.safeParse(form.get("org")).data;
+  const s = byMaster ? await requireMaster() : await requireOrgSession("team:manage");
+  const orgId = byMaster ?? s.org?.id;
+  if (!userId.success || !orgId || userId.data === s.userId) return { error: "Pessoa inválida." };
+
+  const admin = createAdminClient();
+  if (byMaster) {
+    const { data } = await admin.from("memberships").select("id").eq("organization_id", orgId).eq("user_id", userId.data).maybeSingle();
+    if (!data) return { error: "Essa pessoa não está na equipe da clínica." };
+  } else {
+    const target = await manageableRole(orgId, userId.data);
+    if (!target || !s.role || !managesRole(s.role, target, s.access === "alpha")) return { error: "Você não pode fazer isso." };
+  }
+  const { data: list, error } = await admin.auth.admin.mfa.listFactors({ userId: userId.data });
+  if (error) return { error: "Não foi possível tirar o código. Tente de novo." };
+  for (const f of list.factors) {
+    const { error: failed } = await admin.auth.admin.mfa.deleteFactor({ userId: userId.data, id: f.id });
+    if (failed) return { error: "Não foi possível tirar o código. Tente de novo." };
+  }
+  await audit({ organizationId: orgId, actorId: s.userId, action: "member.mfa_reset", entity: "membership", entityId: userId.data });
+  // Sem recarregar a página: o botão sairia junto com o aviso.
+  return { ok: "Código retirado. Confirme por telefone que foi a própria pessoa que pediu." };
 }
 
 export async function renameOrganization(_: FormState, form: FormData): Promise<FormState> {

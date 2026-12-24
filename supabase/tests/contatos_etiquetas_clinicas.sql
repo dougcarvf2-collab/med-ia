@@ -47,6 +47,8 @@ begin
     raise exception 'FALHOU: contato apagado voltou'; end if;
   -- Daqui em diante ele vale como pessoa nunca cadastrada (o excluído é testado em correcoes.sql).
   delete from public.removed_contacts where organization_id = a;
+  -- A 0017 tira o excluído das etiquetas; aqui ele volta a estar nelas, como na próxima leitura do celular.
+  insert into public.whatsapp_label_people (label_id, phone) select id, '5581977776666' from public.whatsapp_labels where organization_id = a and wa_id = '1';
 
   perform public.import_whatsapp_contacts(a, '[{"phone":"558188886666","name":"Outro nome"},{"phone":"5581977776666","name":"Bia"},{"phone":"558177776666","name":"Bia 2"},{"phone":"5581999990000","name":"Eu"},{"phone":"14155550100","name":"John"}]');
   select count(*) into n from public.contacts where organization_id = a;

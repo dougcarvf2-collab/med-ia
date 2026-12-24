@@ -264,3 +264,15 @@ Autorizada pelo dono do produto ("autorizado"). A 0016 foi aplicada e o PR 13 pu
 - **Correção:** horário de quem saiu da equipe não trava mais ao mudar de situação.
 - **Fora desta entrega:** lembrete por e-mail, que depende de domínio próprio e serviço de envio.
 - **Pendente:** aplicar a migração `0015_horarios.sql` antes de publicar.
+
+## 2026-12-24 — Etapa 2 (LGPD) — aguardando aprovação para publicar
+Autorizada pelo dono do produto ("Autorizar etapa 2"). A 0015 (etapa 3, horários) foi aplicada e publicada antes, em 24/12.
+- **Login em duas etapas** por aplicativo de códigos: obrigatório para admin master, Alpha e responsável, opcional para os demais; conferido no site e no banco. Senha nova é recusada se estiver em vazamento conhecido.
+- **Cópia dos dados** do contato em arquivo, **exclusão com espera de 7 dias** (antes era na hora) e **prazo de guarda** das mensagens por clínica, com limpeza automática. Tudo registrado.
+- **Página `/privacidade`** e link no rodapé.
+- **Criados:** supabase/migrations/0017_lgpd.sql, supabase/tests/lgpd.sql, src/core/privacy/, src/core/auth/{mfa.ts,mfa-actions.ts,mfa-setup.tsx,code-field.tsx,leaked-password.ts}, src/app/{seguranca,privacidade}, src/app/(app)/contatos/[id]/exportar, src/modules/crm/events.ts, docs/wiki/16-lgpd.md.
+- **Alterados:** sessão, ações de login e de equipe, ficha do contato, Configurações, Equipe, Administração, menu do usuário, rodapé, .env.example. Testes crm.sql e contatos_etiquetas_clinicas.sql ajustados: excluir contato direto pelo usuário deixou de ser permitido e o excluído sai das etiquetas.
+- **Preservado:** contatos, conversas, automações e agenda sem mudança de regra; sem prazo escolhido, nada é apagado.
+- **Testes:** typecheck, 81 testes, build, 16 testes de banco em PostgreSQL 16 local e telas no Chromium (1280 e 360 px) com login simulado.
+- **Não testados:** aplicativo de códigos no Supabase real, consulta real ao Have I Been Pwned, tarefa do pg_cron (não existe no banco local).
+- **Pendências:** revisão do advogado; empresa, encarregado e e-mail de privacidade; escolher o que importar da agenda; CSP; bibliotecas com alerta (exigem versões novas do Next e do Zod).

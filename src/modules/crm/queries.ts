@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/infrastructure/supabase/server";
+import type { EventKind } from "./events";
 import { BOARD_LIMIT, PAGE_SIZE, searchTerm, whatsappLabelId, type BoardFilters, type ContactStatus, type ListFilters } from "./schema";
 
 export type Tag = { id: string; name: string; color: string };
@@ -26,7 +27,7 @@ const tagFilter = (tag: string): [string, string] =>
   whatsappLabelId(tag) ? ["filtro.label_id", whatsappLabelId(tag)!] : ["contact_tags.tag_id", tag];
 export type ContactEvent = {
   id: number;
-  kind: "created" | "updated" | "status_changed" | "tag_added" | "tag_removed" | "note";
+  kind: EventKind;
   body: string | null;
   meta: Record<string, unknown>;
   created_at: string;
@@ -96,7 +97,7 @@ export async function getContact(orgId: string, id: string) {
   const [{ data: contact }, { data: links }, { data: events }, { data: labels }] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id,name,phone,email,status,source,notes,opt_out,created_at,updated_at")
+      .select("id,name,phone,email,status,source,notes,opt_out,delete_after,created_at,updated_at")
       .eq("organization_id", orgId)
       .eq("id", id)
       .maybeSingle(),

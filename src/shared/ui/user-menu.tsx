@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useTransition } from "react";
 import { logout } from "@/core/auth/actions";
 import { Avatar } from "./avatar";
@@ -35,6 +36,11 @@ export function UserMenu({ name, subtitle }: { name: string; subtitle?: string }
           {subtitle}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/seguranca">
+            <ShieldCheck className="size-4" aria-hidden="true" /> Segurança do acesso
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => start(() => logout())}>
           <LogOut className="size-4" aria-hidden="true" /> Sair
         </DropdownMenuItem>

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CLINIC_COOKIE } from "@/core/organizations/clinic";
 import { createClient } from "@/infrastructure/supabase/server";
+import { mfaState, verifiedFactors, type MfaState } from "@/core/auth/mfa";
 import { can, type Permission, type Plan, type Role } from "@/core/permissions";
 
 export type SessionContext = {
@@ -23,6 +24,12 @@ export type SessionContext = {
   visiting: boolean;
   /** Com que acesso está na clínica aberta: da equipe, Alpha da conta ou admin master em um cliente. */
   access: "team" | "alpha" | "master";
+  /** Segunda etapa do login. Fora de "ok", nenhuma tela com dados abre (requireLogin). */
+  mfa: MfaState;
+  /** Admin master, Alpha e responsável só entram com o código do aplicativo. */
+  mfaRequired: boolean;
+  /** Aparelhos com o aplicativo de códigos cadastrado. */
+  devices: { id: string; name: string }[];
 };
 
 type Org = { id: string; name: string; plan: Plan };
@@ -56,6 +63,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   const mine = (memberships ?? []).map((m) => ({ ...(m.organizations as unknown as Org), role: m.role as Role }));
   const isMaster = profile?.is_super_admin ?? false;
   const account = alpha?.accounts as unknown as { id: string; name: string } | undefined;
+  const mfaRequired = isMaster || Boolean(account) || mine.some((o) => o.role === "owner");
+  const mfa = await mfaState(supabase, user, mfaRequired);
   const [{ data: network }, { data: entered }] = await Promise.all([
     account
       ? supabase.from("organizations").select("id,name,plan").eq("account_id", account.id).eq("status", "active").order("name").limit(500)
@@ -102,13 +111,23 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     clinics: all.map(({ id, name }) => ({ id, name })),
     visiting: Boolean(org) && !member,
     access: isAlphaHere ? "alpha" : member || !org ? "team" : "master",
+    mfa,
+    mfaRequired,
+    devices: verifiedFactors(user).map((f) => ({ id: f.id, name: f.friendly_name ?? "Aparelho" })),
   };
 });
 
-/** Páginas da clínica: exige login e uma clínica ativa. */
-export async function requireOrgSession(permission?: Permission) {
+/** Exige login completo: senha e, para quem tem ou precisa ter, o código do aplicativo. */
+export async function requireLogin() {
   const s = await getSession();
   if (!s) redirect("/login");
+  if (s.mfa !== "ok") redirect("/seguranca");
+  return s;
+}
+
+/** Páginas da clínica: exige login e uma clínica ativa. */
+export async function requireOrgSession(permission?: Permission) {
+  const s = await requireLogin();
   if (!s.org || !s.role) redirect(s.isMaster ? "/admin" : s.alphaAccount ? "/clinicas" : "/sem-acesso");
   if (permission && !can(s.role, permission)) redirect("/painel");
   return s as SessionContext & { org: NonNullable<SessionContext["org"]>; role: Role };
@@ -116,16 +135,14 @@ export async function requireOrgSession(permission?: Permission) {
 
 /** Páginas do admin master (equipe MED.IA). */
 export async function requireMaster() {
-  const s = await getSession();
-  if (!s) redirect("/login");
+  const s = await requireLogin();
   if (!s.isMaster) redirect("/painel");
   return s;
 }
 
 /** Páginas da conta Alpha. */
 export async function requireAlpha() {
-  const s = await getSession();
-  if (!s) redirect("/login");
+  const s = await requireLogin();
   if (!s.alphaAccount) redirect("/painel");
   return s as SessionContext & { alphaAccount: NonNullable<SessionContext["alphaAccount"]> };
 }

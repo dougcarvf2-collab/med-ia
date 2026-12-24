@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/infrastructure/supabase/server";
 import { CLINIC_COOKIE } from "@/core/organizations/clinic";
 import { siteUrl } from "@/core/site-url";
+import { isLeakedPassword } from "./leaked-password";
 
 /** Resultado dos formulários. `link`: endereço para a pessoa copiar e mandar (ex.: convite sem e-mail). */
 export type FormState = { error?: string; ok?: string; link?: string } | undefined;
@@ -74,7 +75,12 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
   } = await supabase.auth.getUser();
   if (!user) return { error: "O link expirou. Peça um novo." };
 
+  if (await isLeakedPassword(parsed.data.password)) {
+    return { error: "Essa senha aparece em vazamentos conhecidos na internet. Escolha outra, que você não use em mais nenhum lugar." };
+  }
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  // Quem tem o aplicativo de códigos só troca a senha depois de digitar o código.
+  if (error?.code === "insufficient_aal") redirect("/seguranca?next=senha");
   if (error) return { error: "Não foi possível salvar a senha. Tente de novo." };
   redirect("/painel");
 }

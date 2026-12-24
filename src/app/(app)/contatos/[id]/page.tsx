@@ -5,19 +5,20 @@ import { requireOrgSession } from "@/core/auth/session";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { listLabels } from "@/modules/whatsapp/labels";
 import { can } from "@/core/permissions";
-import { addNote, addTag, deleteContact, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
-import { getContact, type ContactEvent } from "@/modules/crm/queries";
+import { cancelContactDeletion, requestContactDeletion } from "@/core/privacy/actions";
+import { WAIT_DAYS, shortDate } from "@/core/privacy/schema";
+import { addNote, addTag, removeTag, setContactStatus, updateContact } from "@/modules/crm/actions";
+import { describeEvent } from "@/modules/crm/events";
+import { getContact } from "@/modules/crm/queries";
 import { contactAppointments } from "@/modules/agenda/queries";
 import { setOptOut } from "@/modules/campanhas/actions";
 import { APPT_KIND_LABEL, APPT_STATUS_LABEL, APPT_STATUS_TONE, dayLabel, dayOf, timeOf } from "@/modules/agenda/schema";
 import { openConversationFor } from "@/modules/atendimento/queries";
 import {
   CONTACT_STATUS,
-  SOURCE_LABEL,
   STATUS_LABEL,
   TAG_COLORS,
   formatPhone,
-  type ContactStatus,
 } from "@/modules/crm/schema";
 import { ContactFields, StatusBadge } from "@/modules/crm/ui/contact-fields";
 import { Alert } from "@/shared/ui/alert";
@@ -41,24 +42,6 @@ const COLOR_LABEL: Record<(typeof TAG_COLORS)[number], string> = {
   red: "Vermelho",
   gray: "Cinza",
 };
-
-function describe(e: ContactEvent): string {
-  const st = (v: unknown) => STATUS_LABEL[v as ContactStatus] ?? String(v);
-  switch (e.kind) {
-    case "created":
-      return `Contato cadastrado (${SOURCE_LABEL[e.meta.source as keyof typeof SOURCE_LABEL] ?? "manual"})`;
-    case "status_changed":
-      return `Situação: ${st(e.meta.from)} → ${st(e.meta.to)}`;
-    case "updated":
-      return `Dados alterados: ${((e.meta.fields as string[]) ?? []).join(", ")}`;
-    case "tag_added":
-      return `Etiqueta adicionada: ${String(e.meta.tag)}`;
-    case "tag_removed":
-      return `Etiqueta removida: ${String(e.meta.tag)}`;
-    case "note":
-      return "Anotação";
-  }
-}
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -155,6 +138,11 @@ export default async function ContactPage({
           Contato cadastrado.
         </Alert>
       )}
+      {c.delete_after && (
+        <Alert role="status" tone="err">
+          Este contato será excluído em {shortDate(c.delete_after)}. Até lá, não recebe campanhas nem mensagens automáticas.
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-5">
@@ -195,7 +183,7 @@ export default async function ContactPage({
                       )}
                       aria-hidden="true"
                     />
-                    <span className="font-medium">{describe(e)}</span>
+                    <span className="font-medium">{describeEvent(e)}</span>
                     <span className="text-xs text-muted-foreground">
                       {when(e.created_at)}
                       {e.actor ? ` · ${e.actor}` : " · Sistema"}
@@ -304,7 +292,7 @@ export default async function ContactPage({
                 title="Campanhas"
                 description={c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
                 className="pb-5"
-                action={
+                action={!c.delete_after && (
                   <form action={setOptOut}>
                     <input type="hidden" name="id" value={c.id} />
                     <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
@@ -312,8 +300,27 @@ export default async function ContactPage({
                       {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
                     </Button>
                   </form>
-                }
+                )}
               />
+            </Card>
+          )}
+
+          {can(s.role, "privacy:manage") && (
+            <Card>
+              <CardHeader
+                title="Cópia dos dados"
+                description="Para quando a pessoa pedir o que a clínica guarda sobre ela; a lei dá até 15 dias. Leia antes de entregar: inclui as anotações da equipe."
+              />
+              <CardContent>
+                {/* Link comum: o arquivo é baixado e o registro só acontece no clique. */}
+                <a
+                  href={`/contatos/${c.id}/exportar`}
+                  download
+                  className={buttonVariants({ variant: "outline", size: "sm", className: "self-start" })}
+                >
+                  Baixar cópia
+                </a>
+              </CardContent>
             </Card>
           )}
 
@@ -321,17 +328,23 @@ export default async function ContactPage({
             <Card className="border-destructive/30">
               <CardHeader
                 title="Excluir contato"
-                description="Apaga o contato, as etiquetas dele e o histórico. Não dá para desfazer."
-                className="pb-5"
-                action={
-                  <form action={deleteContact}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <Button variant="destructive" size="sm" type="submit">
-                      <Icon name="trash" size={16} /> Excluir
-                    </Button>
-                  </form>
+                description={
+                  c.delete_after
+                    ? `Marcada para ${shortDate(c.delete_after)}. Se cancelar, os envios continuam parados até você liberar em Campanhas.`
+                    : `Apaga o contato, as conversas, os horários e o histórico no MED.IA depois de ${WAIT_DAYS} dias. As conversas no celular da clínica continuam lá.`
                 }
               />
+              <CardContent>
+                {c.delete_after ? (
+                  <Form key="cancelar" action={cancelContactDeletion} submit="Cancelar exclusão" variant="secondary" size="sm">
+                    <input type="hidden" name="id" value={c.id} />
+                  </Form>
+                ) : (
+                  <Form key="excluir" action={requestContactDeletion} submit="Marcar exclusão" variant="destructive" size="sm">
+                    <input type="hidden" name="id" value={c.id} />
+                  </Form>
+                )}
+              </CardContent>
             </Card>
           )}
         </div>

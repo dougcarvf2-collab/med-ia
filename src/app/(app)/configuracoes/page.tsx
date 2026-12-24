@@ -4,6 +4,9 @@ import { requireOrgSession } from "@/core/auth/session";
 import { platformEntries } from "@/core/organizations/queries";
 import { renameOrganization } from "@/core/organizations/actions";
 import { PLANS, can } from "@/core/permissions";
+import { saveRetention } from "@/core/privacy/actions";
+import { privacySettings } from "@/core/privacy/queries";
+import { RETENTION_LABEL, RETENTION_MONTHS, WAIT_DAYS, shortDate } from "@/core/privacy/schema";
 import { siteUrl } from "@/core/site-url";
 import { assistantSettings } from "@/modules/ai-engine/queries";
 import { disconnectWhatsApp, saveWhatsAppAccount } from "@/modules/atendimento/actions";
@@ -18,6 +21,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { CodeBox } from "@/shared/ui/copy-link";
 import { Field, Form } from "@/shared/ui/form";
+import { FormField, NativeSelect } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/page-parts";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -26,12 +30,13 @@ export default async function SettingsPage() {
   const s = await requireOrgSession("settings:edit");
   const manageWa = can(s.role, "whatsapp:manage");
   const db = createAdminClient();
-  const [wa, base, { web }, assistant, entries] = await Promise.all([
+  const [wa, base, { web }, assistant, entries, privacy] = await Promise.all([
     whatsappAccount(s.org.id),
     siteUrl(),
     whatsappChannel(db, s.org.id),
     assistantSettings(db, s.org.id),
     platformEntries(s.org.id),
+    privacySettings(s.org.id),
   ]);
   const paired = Boolean(web?.paired_at);
   return (
@@ -135,6 +140,50 @@ export default async function SettingsPage() {
           </details>
         </Card>
       )}
+      <Card id="privacidade" className="scroll-mt-20">
+        <CardHeader
+          title="Privacidade dos pacientes"
+          description="Por quanto tempo as conversas ficam guardadas no MED.IA. O que está no celular da clínica não muda."
+        />
+        <CardContent>
+          <Form action={saveRetention} submit="Salvar prazo">
+            <FormField label="Guardar mensagens por" hint="defina com o advogado da clínica">
+              <NativeSelect name="months" defaultValue={privacy.months ?? ""}>
+                <option value="">Sem prazo</option>
+                {RETENTION_MONTHS.map((m) => (
+                  <option key={m} value={m}>
+                    {RETENTION_LABEL[m]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+            <p className="text-[13px] text-muted-foreground">
+              Mensagens mais antigas que o prazo são apagadas de vez. A limpeza começa {WAIT_DAYS} dias depois de salvar.
+              {privacy.months && privacy.setAt && (
+                <> Neste prazo, vale a partir de {shortDate(new Date(Date.parse(privacy.setAt) + WAIT_DAYS * 86_400_000).toISOString())}.</>
+              )}
+            </p>
+          </Form>
+          {privacy.pending.length > 0 && (
+            <div className="flex flex-col gap-1 border-t pt-4">
+              <h3 className="font-semibold">Exclusões marcadas</h3>
+              <ul className="flex flex-col divide-y">
+                {privacy.pending.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <Link href={`/contatos/${p.id}`} className="min-w-0 truncate font-medium hover:text-primary">
+                      {p.name}
+                    </Link>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">{shortDate(p.delete_after)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Link href="/privacidade" className="w-fit text-[13px] font-medium text-primary hover:underline">
+            Como o MED.IA trata os dados
+          </Link>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader
           title="Acessos da equipe MED.IA"

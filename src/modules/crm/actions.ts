@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/infrastructure/supabase/server";
 import { requireOrgSession } from "@/core/auth/session";
-import { audit } from "@/core/audit";
 import type { FormState } from "@/core/auth/actions";
 import { CONTACT_STATUS, TAG_COLORS, readContactForm } from "./schema";
 
@@ -137,18 +136,4 @@ export async function addNote(_: FormState, form: FormData): Promise<FormState> 
   if (error) return { error: friendly(error.code) };
   revalidatePath(`/contatos/${parsed.data.contactId}`);
   return { ok: "Anotação registrada." };
-}
-
-export async function deleteContact(form: FormData) {
-  const s = await requireOrgSession("crm:delete");
-  const id = uuid.safeParse(form.get("id"));
-  if (!id.success) return;
-  const supabase = await createClient();
-  const { data } = await supabase.from("contacts").delete().eq("organization_id", s.org.id).eq("id", id.data).select("id");
-  if (data?.length) {
-    // Sem nome ou telefone no registro: só o identificador.
-    await audit({ organizationId: s.org.id, actorId: s.userId, action: "contact.deleted", entity: "contact", entityId: id.data });
-  }
-  revalidatePath("/contatos");
-  redirect("/contatos");
 }

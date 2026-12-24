@@ -26,7 +26,7 @@ export function Form({
   children: ReactNode;
   className?: string;
   /** Um botão primário por área: formulários secundários usam "secondary". */
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "destructive";
   size?: "sm";
   submitClassName?: string;
 }) {
@@ -56,7 +56,7 @@ export function Form({
       <Button
         type="submit"
         disabled={pending}
-        variant={variant === "primary" ? "default" : "outline"}
+        variant={variant === "primary" ? "default" : variant === "destructive" ? "destructive" : "outline"}
         size={size}
         className={cn("self-start", submitClassName)}
       >
