@@ -209,3 +209,13 @@ Pedido do dono do produto: menos contato humano em coisas simples; escolhida a "
 - **Testes executados:** 64 testes unitários do site e 15 do conector, typecheck e next build; 11 testes SQL no PostgreSQL 16 local; navegador com WhatsApp e IA **simulados**: roteiro novo e repetição dos anteriores.
 - **NÃO executados:** respostas da IA real; número real.
 - **Pendente:** aplicar a 0012 antes de publicar; chave da Anthropic na Vercel; informações e perguntas da clínica; aviso de privacidade.
+
+## 2026-12-24 — Fotos, depoimentos de exemplo e identidade visual no sistema interno
+Pedido do dono do produto: pessoas que não existem para as provas sociais, banners mais realistas, animações com sombra e a identidade da logo também no sistema interno, por ser um modelo de teste.
+- **Criados:** fotos geradas por IA (Stable Diffusion XL, rodado localmente) em src/app/_home/img/ e src/shared/ui/img/; BrandArches e BrandBanner.
+- **Alterados:** página inicial (foto na abertura, na segurança e no rodapé; três depoimentos fictícios, identificados na tela; sombras e movimento ao rolar); login (foto e curvas da logo); menu lateral, títulos, ícones e faixa da Visão geral.
+- **Correção de texto:** a página dizia que só a equipe da clínica acessa os dados; agora cita também a administração do MED.IA.
+- **Preservado:** planos e preços do site, regras de negócio, pastas e banco.
+- **Testes executados:** typecheck, 64 testes unitários e next build; página inicial no Chromium em computador, tablet, celular, modo escuro, movimento reduzido e sem JavaScript; telas internas com dados fictícios.
+- **NÃO executados:** Safari e Firefox.
+- **Pendente (dono do produto):** trocar os depoimentos de exemplo por reais, com autorização, antes de vender o sistema.

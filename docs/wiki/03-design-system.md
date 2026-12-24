@@ -23,13 +23,16 @@ Versão 2, de 23/12/2026: Tailwind CSS 4 com componentes no padrão shadcn/ui (R
 | success / warning / destructive | #1b7043 / #8f5100 / #b3302a | #5cc98e / #f1aa4a / #f2837a | Estados (sempre com texto); cada um tem o par `-soft` |
 
 ## Tipografia
-Inter. Título de página 24/32 600 · título de card 16/24 600 · corpo 14/20 · rótulo 13 500 · apoio 12/16. Números com `tabular-nums`. JetBrains Mono só para códigos e links técnicos.
+Inter no texto; Bricolage Grotesque (`font-display`) nos títulos de página. Título de página 26/32 600 · título de card 16/24 600 · corpo 14/20 · rótulo 13 500 · apoio 12/16. Números com `tabular-nums`. JetBrains Mono só para códigos e links técnicos.
 
 ## Espaço e forma
 Grade de 4px. Raios: 10 (botões, campos), 14 (cards), total (selos, filtros, avatares). Cards com borda e sombra mínima; sombra maior só no que flutua.
 
 ## Componentes (`src/shared/ui/`)
-Button, Badge, TagBadge, Card, Input, Textarea, NativeSelect, SearchInput, FormField, Form, Table, Alert, Avatar, Progress, DropdownMenu, Logo (`onDark` em fundo escuro), Shell; em `page-parts.tsx`: PageHeader, StatCard, EmptyState, Segmented, FilterChips, Pager. O selo de situação do contato (StatusBadge) fica em `src/modules/crm/ui/contact-fields.tsx`.
+Button, Badge, TagBadge, Card, Input, Textarea, NativeSelect, SearchInput, FormField, Form, Table, Alert, Avatar, Progress, DropdownMenu, Logo (`onDark` em fundo escuro), BrandArches (curvas da logo ao fundo), Shell; em `page-parts.tsx`: PageHeader, StatCard, BrandBanner (só na tela de entrada), EmptyState, Segmented, FilterChips, Pager. O selo de situação do contato (StatusBadge) fica em `src/modules/crm/ui/contact-fields.tsx`.
+
+## Imagens
+Fotos em `src/app/_home/img/` e `src/shared/ui/img/`, geradas por IA (Stable Diffusion XL): as pessoas não existem. Depoimento fictício leva `example: true` e aparece identificado na tela.
 
 ## Regras
 Um botão primário por área. Estado nunca só por cor. Selo "SDR IA" em tudo o que a IA escreveu.

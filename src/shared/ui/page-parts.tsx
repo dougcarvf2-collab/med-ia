@@ -2,6 +2,7 @@ import Link from "next/link";
 import { TONE_SOFT, type Tone } from "./badge";
 import { cn } from "./cn";
 import { Icon, type IconName } from "./icons";
+import { BrandArches } from "./logo";
 
 /** Topo da página: voltar (opcional), título, descrição e ações. */
 export function PageHeader({
@@ -19,8 +20,30 @@ export function PageHeader({
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-col gap-1">
         {back && <BackLink {...back} />}
-        <h1 className="text-2xl leading-8 font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-display text-[26px] leading-8 font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** Faixa de abertura com as cores e as curvas da logo. Uma por área, só na tela de entrada. */
+export function BrandBanner({
+  title,
+  description,
+  children,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="relative isolate flex flex-wrap items-center justify-between gap-x-6 gap-y-5 overflow-hidden rounded-2xl rounded-bl-md bg-[#0a2f33] bg-[radial-gradient(70%_140%_at_100%_100%,#0f7f7a_0%,transparent_70%)] px-6 py-7 text-white shadow-lg shadow-[#0a2f33]/15 sm:px-8">
+      <BrandArches className="-right-6 -bottom-16 -z-10 w-72" />
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="font-display text-3xl leading-9 font-semibold tracking-tight">{title}</h1>
+        {description && <p className="text-[15px] text-white/80">{description}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -67,7 +90,7 @@ export function StatCard({
     <>
       <span className="flex items-start justify-between gap-2">
         <span className="text-[13px] leading-5 font-medium text-muted-foreground">{label}</span>
-        <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", TONE_SOFT[tone])}>
+        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl rounded-bl-sm", TONE_SOFT[tone])}>
           <Icon name={icon} size={18} />
         </span>
       </span>
@@ -104,7 +127,7 @@ export function EmptyState({
 }) {
   return (
     <div className={cn("flex flex-col items-center gap-2 px-6 py-14 text-center", className)}>
-      <span className="mb-2 grid size-14 place-items-center rounded-2xl bg-brand-soft text-primary">
+      <span className="mb-2 grid size-14 place-items-center rounded-2xl rounded-bl-md bg-brand-soft text-primary">
         <Icon name={icon} size={26} />
       </span>
       <h2 className="text-base font-semibold">{title}</h2>

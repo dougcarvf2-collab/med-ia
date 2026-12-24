@@ -43,7 +43,7 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-  /* Só na página inicial, que carrega a fonte. */
+  /* Títulos: a mesma letra da página inicial. */
   --font-display: var(--font-bricolage), var(--font-inter), sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);

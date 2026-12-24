@@ -3,6 +3,27 @@ import { cn } from "./cn";
 /** Curvas do "m": as duas pontas da conversa e, no meio, quem faz a ponte. Reaproveitadas no fundo da página inicial. */
 export const MARK_ARCHES = "M11 29V20.5a4.5 4.5 0 0 1 9 0V29M20 20.5a4.5 4.5 0 0 1 9 0V29";
 
+/** Curvas da logo em tamanho grande, só como desenho de fundo. A cor vem do texto (`text-*`). */
+export function BrandArches({ className, pathClassName }: { className?: string; pathClassName?: string }) {
+  return (
+    <svg
+      viewBox="9 14 22 17"
+      className={cn("pointer-events-none absolute text-[#4fd1c9]/15", className)}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d={MARK_ARCHES}
+        pathLength={1}
+        className={pathClassName}
+        stroke="currentColor"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 /** Logo MED.IA, em todas as telas. O nome é desenho, não fonte; os arquivos para outros usos ficam em public/marca. */
 export function Logo({ onDark = false, className }: { onDark?: boolean; className?: string }) {
   return (
