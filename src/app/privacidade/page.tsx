@@ -112,7 +112,7 @@ export default function PrivacyPage() {
           <List>
             <li>Os dados de cada clínica são separados no próprio banco de dados.</li>
             <li>
-              Os responsáveis pela clínica e a administração do MED.IA entram com senha e um código do celular.
+              Cada pessoa entra com a própria senha e pode proteger o login também com um código do celular.
             </li>
             <li>A conexão com o site e a sessão do WhatsApp são criptografadas.</li>
             <li>Cópias e exclusões de contatos ficam registradas.</li>
