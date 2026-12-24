@@ -27,7 +27,10 @@ export function ShellFrame({
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <aside className={cn(side, "sticky top-0 isolate hidden h-dvh lg:flex")}>
-        <BrandArches className="-right-16 -bottom-10 -z-10 w-72 text-[#4fd1c9]/7" />
+        {/* O recorte evita que o desenho crie barra de rolagem no menu. */}
+        <span className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <BrandArches className="-right-16 -bottom-10 w-72 text-[#4fd1c9]/7" />
+        </span>
         {sidebar}
       </aside>
       <div className="flex min-w-0 flex-col">

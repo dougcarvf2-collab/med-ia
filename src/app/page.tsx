@@ -70,7 +70,7 @@ export default async function Home() {
   ];
 
   return (
-    <div className={"min-h-dvh overflow-x-clip bg-background"}>
+    <div className="min-h-dvh overflow-x-clip bg-background">
       <header className={cn(DARK, "sticky top-0 z-20 border-b border-white/10")}>
         <div className={cn(WRAP, "flex h-18 items-center justify-between gap-6")}>
           <Link href="/" aria-label="MED.IA, página inicial" className="focus-visible:outline-[#4fd1c9]">
