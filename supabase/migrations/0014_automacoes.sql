@@ -1,74 +1,5 @@
--- MED.IA · Automações sem IA: horários dos profissionais, lembrete com confirmação e regras prontas.
--- EM ANDAMENTO: ainda não aplicada em produção (faltam as telas; etapa 3 do plano). Aplique só junto com elas.
+-- MED.IA · Mensagens automáticas sem IA: por situação, etiqueta, horário marcado, falta de resposta e palavra-chave.
 -- Tudo começa desligado. As mensagens saem pela conexão do WhatsApp Web (fila de sempre), nunca por aqui direto.
-
-/* ---------- Agenda: horários do profissional e horário duplicado ---------- */
-
--- Sem nenhuma linha, o profissional não tem limite de horário. Minutos desde a meia-noite, em Brasília.
-create table public.professional_hours (
-  organization_id uuid not null,
-  user_id uuid not null,
-  weekday smallint not null check (weekday between 1 and 7), -- 1 = segunda
-  start_min int not null check (start_min between 0 and 1439),
-  end_min int not null check (end_min between 1 and 1440),
-  primary key (organization_id, user_id, weekday, start_min),
-  check (end_min > start_min),
-  foreign key (organization_id, user_id) references public.memberships (organization_id, user_id) on delete cascade
-);
-alter table public.professional_hours enable row level security;
-revoke all on public.professional_hours from anon, authenticated;
-grant select on public.professional_hours to authenticated;
-create policy professional_hours_select on public.professional_hours for select to authenticated
-  using (public.is_member(organization_id));
-
--- Troca todos os horários de uma pessoa de uma vez. p_hours: [{"weekday","start","end"}].
-create function public.save_professional_hours(p_org uuid, p_user uuid, p_hours jsonb) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  delete from public.professional_hours where organization_id = p_org and user_id = p_user;
-  insert into public.professional_hours (organization_id, user_id, weekday, start_min, end_min)
-    select p_org, p_user, (x ->> 'weekday')::smallint, (x ->> 'start')::int, (x ->> 'end')::int from jsonb_array_elements(p_hours) x;
-end $$;
-revoke execute on function public.save_professional_hours(uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function public.save_professional_hours(uuid, uuid, jsonb) to service_role;
-
--- Encaixe: a equipe decidiu marcar mesmo com o horário ocupado ou fora do expediente.
-alter table public.appointments add column fit_in boolean not null default false;
-grant update (fit_in) on public.appointments to authenticated;
-
-create function public.check_appointment_slot() returns trigger
-language plpgsql security definer set search_path = '' as $$
-declare v_end timestamptz := new.starts_at + make_interval(mins => new.duration_min); v_local timestamp; v_min int;
-begin
-  if new.professional_id is null or new.fit_in or new.status in ('cancelado', 'faltou') then return new; end if;
-  -- Mudar só a situação de um horário que já valia não confere de novo.
-  if tg_op = 'UPDATE' and old.status not in ('cancelado', 'faltou') and not old.fit_in
-     and new.starts_at = old.starts_at and new.duration_min = old.duration_min
-     and new.professional_id is not distinct from old.professional_id then
-    return new;
-  end if;
-  -- Duas pessoas marcando ao mesmo tempo: uma espera a outra.
-  perform pg_advisory_xact_lock(hashtextextended(new.professional_id::text, 0));
-  if exists (select 1 from public.appointments a
-              where a.organization_id = new.organization_id and a.professional_id = new.professional_id and a.id <> new.id
-                and a.status not in ('cancelado', 'faltou')
-                and a.starts_at > new.starts_at - interval '8 hours' and a.starts_at < v_end -- 8 h é a duração máxima
-                and a.starts_at + make_interval(mins => a.duration_min) > new.starts_at) then
-    raise exception 'slot_taken' using errcode = 'P0001';
-  end if;
-  v_local := new.starts_at at time zone 'America/Sao_Paulo';
-  v_min := extract(hour from v_local)::int * 60 + extract(minute from v_local)::int;
-  if exists (select 1 from public.professional_hours h where h.organization_id = new.organization_id and h.user_id = new.professional_id)
-     and not exists (select 1 from public.professional_hours h
-                      where h.organization_id = new.organization_id and h.user_id = new.professional_id
-                        and h.weekday = extract(isodow from v_local) and h.start_min <= v_min and h.end_min >= v_min + new.duration_min) then
-    raise exception 'out_of_hours' using errcode = 'P0001';
-  end if;
-  return new;
-end $$;
-create trigger appointments_slot before insert or update on public.appointments
-  for each row execute function public.check_appointment_slot();
-revoke execute on function public.check_appointment_slot() from public, anon, authenticated;
 
 /* ---------- Mensagem automática ---------- */
 
@@ -119,20 +50,24 @@ create table public.automation_rules (
   active boolean not null default false,
   active_since timestamptz,
   -- Quando
-  kind text not null check (kind in ('palavra', 'primeira', 'etiqueta', 'sem_resposta')),
+  kind text not null check (kind in ('palavra', 'primeira', 'etiqueta', 'sem_resposta', 'status', 'agendamento')),
   keywords text[] not null default '{}' check (cardinality(keywords) <= 20),
   new_only boolean not null default true,       -- primeira: só quem nunca conversou
   tag_id uuid references public.tags (id) on delete set null,
   label_id uuid references public.whatsapp_labels (id) on delete set null,
   wait_hours int not null default 24 check (wait_hours between 1 and 168),
   only_status public.contact_status,            -- sem_resposta: só nesta coluna do quadro
+  on_status public.contact_status,              -- status: ao entrar nesta situação
+  on_appointment text check (on_appointment in ('marcado', 'cancelado', 'faltou', 'concluido')),
   -- O que fazer
   message text check (length(trim(message)) between 1 and 1000),
   add_tag_id uuid references public.tags (id) on delete set null,
   set_status public.contact_status,
   assign_to uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  check (kind <> 'status' or on_status is not null),
+  check (kind <> 'agendamento' or on_appointment is not null)
 );
 create index automation_rules_org on public.automation_rules (organization_id, kind) where active;
 
@@ -148,6 +83,7 @@ create table public.automation_runs (
   rule_id uuid not null references public.automation_rules (id) on delete cascade,
   contact_id uuid not null references public.contacts (id) on delete cascade,
   ref bigint,                                                             -- a mensagem que disparou
+  appointment_id uuid references public.appointments (id) on delete set null,
   message_id bigint references public.messages (id) on delete set null,   -- a mensagem que saiu
   created_at timestamptz not null default now()
 );
@@ -155,12 +91,25 @@ create index automation_runs_rule on public.automation_runs (rule_id, created_at
 create index automation_runs_contact on public.automation_runs (contact_id, created_at);
 create index automation_runs_org on public.automation_runs (organization_id, created_at);
 
+-- Mudou a situação do contato ou do horário: espera um minuto (alguém pode ter clicado errado) e confere de novo.
+create table public.automation_events (
+  id bigint generated always as identity primary key,
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  rule_id uuid not null references public.automation_rules (id) on delete cascade,
+  contact_id uuid not null references public.contacts (id) on delete cascade,
+  appointment_id uuid references public.appointments (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique nulls not distinct (rule_id, contact_id, appointment_id)
+);
+create index automation_events_org on public.automation_events (organization_id, created_at);
+
+alter table public.automation_events enable row level security;
 alter table public.automation_settings enable row level security;
 alter table public.appointment_reminders enable row level security;
 alter table public.automation_rules enable row level security;
 alter table public.automation_seen enable row level security;
 alter table public.automation_runs enable row level security;
-revoke all on public.automation_settings, public.appointment_reminders, public.automation_rules, public.automation_seen, public.automation_runs
+revoke all on public.automation_settings, public.appointment_reminders, public.automation_rules, public.automation_seen, public.automation_runs, public.automation_events
   from anon, authenticated;
 grant select on public.appointment_reminders to authenticated;
 create policy appointment_reminders_select on public.appointment_reminders for select to authenticated
@@ -169,7 +118,7 @@ create policy appointment_reminders_doctor on public.appointment_reminders as re
   using ((select public.my_doctor_org()) is distinct from organization_id
          or exists (select 1 from public.appointments a where a.id = appointment_id));
 grant select, insert, update, delete on public.automation_settings, public.automation_rules to service_role;
-grant select on public.automation_runs, public.appointment_reminders, public.professional_hours to service_role;
+grant select on public.automation_runs, public.appointment_reminders to service_role;
 
 -- Tudo da mesma clínica, até 20 regras e a foto da etiqueta ao ligar.
 create function public.check_automation_rule() returns trigger
@@ -195,6 +144,11 @@ create trigger automation_rules_check before insert or update of active, tag_id,
 create function public.automation_rule_seen() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Salvar sem trocar a etiqueta não pula quem acabou de ganhá-la.
+  if tg_op = 'UPDATE' and old.active and old.kind = 'etiqueta'
+     and new.tag_id is not distinct from old.tag_id and new.label_id is not distinct from old.label_id then
+    return null;
+  end if;
   insert into public.automation_seen (rule_id, contact_id)
     select new.id, x.contact_id from (
       select contact_id from public.contact_tags where tag_id = new.tag_id
@@ -204,6 +158,34 @@ begin
 end $$;
 create trigger automation_rules_seen after insert or update of active, tag_id, label_id on public.automation_rules
   for each row when (new.active and new.kind = 'etiqueta') execute function public.automation_rule_seen();
+
+-- O que uma automação muda não dispara outra: evita uma chamar a outra sem parar.
+create function public.automation_contact_event() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if current_setting('medai.auto', true) = '1' then return null; end if;
+  insert into public.automation_events (organization_id, rule_id, contact_id)
+    select new.organization_id, u.id, new.id from public.automation_rules u
+     where u.organization_id = new.organization_id and u.active and u.kind = 'status' and u.on_status = new.status
+  on conflict (rule_id, contact_id, appointment_id) do update set created_at = now();
+  return null;
+end $$;
+create trigger contacts_automation after update of status on public.contacts
+  for each row when (new.status <> old.status) execute function public.automation_contact_event();
+
+create function public.automation_appointment_event() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then return null; end if;
+  insert into public.automation_events (organization_id, rule_id, contact_id, appointment_id)
+    select new.organization_id, u.id, new.contact_id, new.id from public.automation_rules u
+     where u.organization_id = new.organization_id and u.active and u.kind = 'agendamento'
+       and u.on_appointment = case when tg_op = 'INSERT' and new.status = 'agendado' then 'marcado' else new.status::text end
+  on conflict (rule_id, contact_id, appointment_id) do update set created_at = now();
+  return null;
+end $$;
+create trigger appointments_automation after insert or update of status on public.appointments
+  for each row execute function public.automation_appointment_event();
 
 /* ---------- Texto ---------- */
 
@@ -259,24 +241,29 @@ begin
 end $$;
 
 -- p_talk: pode mandar mensagem. As outras ações valem sempre. Devolve a mensagem que saiu.
-create function public.apply_automation_rule(r public.automation_rules, p_contact uuid, p_ref bigint, p_talk boolean) returns bigint
+create function public.apply_automation_rule(
+  r public.automation_rules, p_contact uuid, p_ref bigint, p_talk boolean, p_appointment uuid default null) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare v_msg bigint;
 begin
   if p_talk and r.message is not null then
-    v_msg := public.send_auto_message(r.organization_id, p_contact, public.automation_text(r.message, r.organization_id, p_contact, null));
+    v_msg := public.send_auto_message(r.organization_id, p_contact, public.automation_text(r.message, r.organization_id, p_contact,
+      (select starts_at from public.appointments where id = p_appointment)));
   end if;
   if r.add_tag_id is not null then
     insert into public.contact_tags (contact_id, tag_id, organization_id) values (p_contact, r.add_tag_id, r.organization_id) on conflict do nothing;
   end if;
   if r.set_status is not null then
+    perform set_config('medai.auto', '1', true);
     update public.contacts set status = r.set_status where id = p_contact and status <> r.set_status;
+    perform set_config('medai.auto', '', true);
   end if;
   -- Quem já é responsável continua.
   if r.assign_to is not null and exists (select 1 from public.memberships where user_id = r.assign_to and organization_id = r.organization_id) then
     update public.conversations set assignee_id = r.assign_to where contact_id = p_contact and status = 'open' and assignee_id is null;
   end if;
-  insert into public.automation_runs (organization_id, rule_id, contact_id, ref, message_id) values (r.organization_id, r.id, p_contact, p_ref, v_msg);
+  insert into public.automation_runs (organization_id, rule_id, contact_id, ref, message_id, appointment_id)
+  values (r.organization_id, r.id, p_contact, p_ref, v_msg, p_appointment);
   return v_msg;
 end $$;
 
@@ -369,7 +356,7 @@ begin
   v_can := v_hour between 8 and 19
     and (select count(*) from public.appointment_reminders where organization_id = p_org and sent_at > now() - interval '24 hours')
       + (select count(*) from public.automation_runs z join public.automation_rules q on q.id = z.rule_id
-          where z.organization_id = p_org and z.message_id is not null and q.kind in ('etiqueta', 'sem_resposta')
+          where z.organization_id = p_org and z.message_id is not null and q.kind in ('etiqueta', 'sem_resposta', 'status', 'agendamento')
             and z.created_at > now() - interval '24 hours') < 100;
 
   -- Lembrete da véspera
@@ -390,6 +377,32 @@ begin
       v_can := false;
     end if;
   end if;
+
+  -- Mudou a situação do contato ou do horário, e continua assim
+  delete from public.automation_events where organization_id = p_org and created_at < now() - interval '24 hours';
+  for x in
+    select e.id, e.rule_id, e.contact_id, e.appointment_id, u.message is not null as talks, ct.opt_out,
+           exists (select 1 from public.automation_runs z where z.rule_id = e.rule_id and z.contact_id = e.contact_id
+                    and z.appointment_id is not distinct from e.appointment_id and z.created_at > now() - interval '24 hours') as again
+      from public.automation_events e
+      join public.automation_rules u on u.id = e.rule_id and u.active and e.created_at >= u.active_since
+      join public.contacts ct on ct.id = e.contact_id
+      left join public.appointments ap on ap.id = e.appointment_id
+     where e.organization_id = p_org and e.created_at < now() - interval '1 minute'
+       and case
+         when u.kind = 'status' then ct.status = u.on_status
+         when u.on_appointment = 'marcado' then ap.status in ('agendado', 'confirmado') and ap.starts_at > now()
+         when u.on_appointment = 'cancelado' then ap.status = 'cancelado' and ap.starts_at > now()
+         -- Acertar a agenda de dias atrás não manda mensagem.
+         else ap.status::text = u.on_appointment and ap.starts_at between now() - interval '3 days' and now() + interval '1 day' end
+     order by e.id limit 300
+  loop
+    continue when x.talks and not x.opt_out and not x.again and not v_can; -- fica para a próxima vez
+    delete from public.automation_events where id = x.id;
+    continue when x.again;
+    select * into r from public.automation_rules where id = x.rule_id;
+    if public.apply_automation_rule(r, x.contact_id, null, not x.opt_out, x.appointment_id) is not null then v_can := false; end if;
+  end loop;
 
   -- Ganhou a etiqueta
   for x in
@@ -439,7 +452,8 @@ end $$;
 revoke execute on function
   public.check_automation_rule(), public.automation_rule_seen(), public.plain_text(text), public.keyword_match(text, text[]),
   public.automation_text(text, uuid, uuid, timestamptz), public.send_auto_message(uuid, uuid, text),
-  public.apply_automation_rule(public.automation_rules, uuid, bigint, boolean),
+  public.apply_automation_rule(public.automation_rules, uuid, bigint, boolean, uuid),
+  public.automation_contact_event(), public.automation_appointment_event(),
   public.answer_reminder(uuid, uuid, text, timestamptz), public.run_automations(uuid)
   from public, anon, authenticated;
 grant execute on function public.run_automations(uuid) to service_role;

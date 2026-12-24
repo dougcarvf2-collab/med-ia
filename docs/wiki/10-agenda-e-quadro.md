@@ -9,7 +9,7 @@ Pedido do dono do produto: ver o sistema com dados, a agenda e um quadro kanban 
 - Regras automáticas: ao marcar, contato "Novo" ou "Em atendimento" vira "Agendado"; horário "Concluído" torna o contato "Paciente".
 - Fuso: America/Sao_Paulo (UTC-3).
 - Banco: `supabase/migrations/0005_agenda.sql` (tabela `appointments`, RLS por clínica, profissional precisa ser da equipe, só owner/admin apagam). Teste: `supabase/tests/agenda.sql`.
-- Ainda não tem: confirmação automática por WhatsApp (depende de mensagens de modelo da Meta, Etapa 08), bloqueio de horário duplicado, horários de funcionamento.
+- Ainda não tem: bloqueio de horário duplicado, horários de funcionamento.
 
 ## Quadro de contatos (`/contatos/quadro`)
 - Colunas por situação (Novo, Em atendimento, Agendado, Paciente, Inativo). Arraste o cartão no computador ou use "Mover para" no celular; a mudança grava no histórico do contato.

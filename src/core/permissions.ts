@@ -27,6 +27,7 @@ const PERMISSIONS = {
   "agenda:view": ["owner", "admin", "doctor", "attendant"],
   "agenda:edit": ["owner", "admin", "attendant"],
   "campaigns:manage": ["owner", "admin"],
+  "automations:manage": ["owner", "admin"],
   "ai:manage": ["owner", "admin"],
 } as const satisfies Record<string, readonly Role[]>;
 

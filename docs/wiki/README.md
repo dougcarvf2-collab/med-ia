@@ -8,5 +8,6 @@
 6. [WhatsApp Web pela extensão do Chrome](12-whatsapp-web.md)
 7. [WhatsApp pelo servidor](13-whatsapp-servidor.md)
 8. [Assistente virtual: recepção e dúvidas](14-assistente-primeiro-contato.md)
+9. [Automações: mensagens automáticas](15-automacoes.md)
 
 Documentos raiz: `CLAUDE.md` (regras), `MED_IA_PROJECT_CONTEXT.md`, `MED_IA_ARCHITECTURE.md`, `MED_IA_ROADMAP.md`, `MED_IA_CHANGELOG.md`.

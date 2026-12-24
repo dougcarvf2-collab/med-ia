@@ -226,7 +226,7 @@ Pedido do dono do produto: pessoas que não existem para as provas sociais, bann
 - Testes: os 12 testes SQL passaram em PostgreSQL 16 local. Eles rodaram às 5h de Brasília: o envio do lembrete e da retomada só acontece de dia e ainda não foi exercitado.
 
 ## 2026-12-24 — Etapa 1 do plano geral: planos e acessos
-Autorizada pelo dono do produto. **Não publicada:** a migração 0013 precisa ser aplicada antes do deploy.
+Autorizada pelo dono do produto. **Publicada em 24/12:** migração 0013 aplicada e PR 10 no ar.
 - **Criados:** supabase/migrations/0013_planos_e_acessos.sql, supabase/tests/planos_e_acessos.sql, /clinicas (conta Alpha), /admin/clinicas/[id], src/app/admin/layout.tsx, src/core/organizations/queries.ts e src/modules/whatsapp/number-cell.tsx.
 - **Planos:** Start (1 clínica, 2 usuários, sem IA), Premium (1 clínica, 5 usuários, IA) e Alpha (várias clínicas, 5 usuários em cada, IA). Limites no banco e no servidor. O antigo Professional vira Premium. Mudar para um plano menor não apaga nada: o sistema pede para resolver antes o que passa do limite.
 - **Acessos:** Alpha abre só as clínicas da própria conta; cada pessoa da equipe fica em uma clínica; Médico vê a própria agenda, as conversas em que é responsável e os contatos delas, sem cadastrar nem transferir. O papel Administrador deixa de ser oferecido, mas continua valendo para quem já tem.
@@ -236,3 +236,12 @@ Autorizada pelo dono do produto. **Não publicada:** a migração 0013 precisa s
 - **Testes executados:** 13 testes SQL em PostgreSQL 16 local; migração 0013 sobre dados do formato antigo; typecheck; 68 testes unitários; next build; telas no Chromium com médico, atendente, responsável, Alpha e admin master, com login e convite simulados.
 - **NÃO executados:** produção, convite real, Safari e Firefox.
 - **Pendente (dono do produto):** autorizar a publicação e dizer se cada um dos 3 administradores atuais é Alpha, médico ou atendente.
+
+## 2026-12-24 — Etapa 08: mensagens automáticas
+Pedido do dono do produto: ativar as automações, começando por mensagens conforme situação, etiqueta, agendamento e falta de resposta.
+- **Criados:** página Automações (lista, modelos prontos, lembrete da véspera, últimas ações), src/modules/automacoes, docs/wiki/15-automacoes.md, supabase/migrations/0015_horarios.sql e supabase/tests/horarios.sql (separados da 0014; **não aplicar ainda**, faltam as telas).
+- **Alterados:** 0014 (gatilhos de situação do contato e do horário), troca com o WhatsApp (roda as automações), Atendimento (marca "Automação" na mensagem), menu e permissões.
+- **Preservado:** envio, campanhas, mensagem agendada, assistente (desligada) e agenda. Nenhuma automação vem ligada.
+- **Testes executados:** 14 testes SQL em PostgreSQL 16 local, desta vez em horário comercial (lembrete e retomada exercitados); typecheck; 74 testes unitários; next build; telas no Chromium em computador e celular, com login e WhatsApp **simulados**.
+- **NÃO executados:** envio pelo número real, Safari e Firefox.
+- **Pendente:** aplicar a 0014 antes de publicar; a clínica revisar os textos e ligar.
