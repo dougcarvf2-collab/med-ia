@@ -1,4 +1,4 @@
--- Teste das conversas do celular, da mensagem agendada e da assistente. Rode depois das migrações 0001 a 0010. Termina em ROLLBACK. Falha = "FALHOU: ...".
+-- Teste das conversas do celular, da mensagem agendada e da assistente. Rode depois das migrações 0001 a 0012. Termina em ROLLBACK. Falha = "FALHOU: ...".
 begin;
 
 insert into auth.users (id, instance_id, aud, role, email) values
@@ -89,7 +89,7 @@ begin
     values (a, cv, 'in', 'Oi', 'web', now() - interval '5 minutes') returning id into m;
   if exists (select 1 from public.ai_due(a)) then raise exception 'FALHOU: assistente sem estar ligada'; end if;
 
-  insert into public.ai_settings (organization_id, enabled, enabled_at, open_hour, close_hour, weekend) values (a, true, now(), 0, 24, true);
+  insert into public.ai_settings (organization_id, enabled, enabled_at, open_hour, close_hour, weekend, mode, audience) values (a, true, now(), 0, 24, true, 'automatico', 'primeiro');
   if exists (select 1 from public.ai_due(a)) then raise exception 'FALHOU: respondeu mensagem de antes de ligar'; end if;
   update public.ai_settings set enabled_at = now() - interval '1 hour';
   select count(*) into n from public.ai_due(a);

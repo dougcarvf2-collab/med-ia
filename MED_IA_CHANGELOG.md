@@ -196,3 +196,16 @@ Pedido do dono do produto: caixa de mensagens quebrada no celular, importar os c
 **Clínicas:** Super Admin abre qualquer clínica ativa e vê o WhatsApp de cada uma; troca pelo menu; entrada registrada no histórico.
 **Criados:** 0011_contatos_etiquetas_clinicas.sql e teste, connector/src/contacts.ts, clinic-menu.tsx, transfer-menu.tsx, tag-options.tsx, organizations/clinic.ts.
 **Testes:** unitários do site e do conector, SQL e navegador com WhatsApp simulado. Não testado: agenda e etiquetas de um número real, teclado em aparelho real.
+
+**Publicado em 24/12:** migração 0011 aplicada e PR 7 no ar; 603 contatos da agenda do número real chegaram.
+
+## 2026-12-24 — Etapa 07, Entrega 1: recepção e dúvidas
+Pedido do dono do produto: menos contato humano em coisas simples; escolhida a "Entrega 1: recepção e dúvidas".
+- **Criados:** página Assistente (src/app/(app)/assistente), src/modules/ai-engine/suggestion-box.tsx, supabase/migrations/0012_recepcao_e_duvidas.sql, supabase/tests/recepcao_e_duvidas.sql.
+- **Alterados:** src/modules/ai-engine (perguntas e respostas, modo Sugerir ou Automático, quem é atendido, volta depois da equipe, resultado), Atendimento (sugestão, marcas na lista, Parar e Ligar de novo), Configurações (a assistente passou para página própria), menu e ícones, docs/wiki 13 e 14, roadmap.
+- **Mudança de regra:** por padrão atende todos os contatos, e não só o primeiro contato; a opção anterior continua disponível.
+- **Preservado:** textos fixos de saúde e urgência, limite mensal, consumo por clínica, envio, campanhas e agendamento.
+- **Correção:** mensagem escrita no mesmo instante da resposta da assistente ficava sem resposta.
+- **Testes executados:** 64 testes unitários do site e 15 do conector, typecheck e next build; 11 testes SQL no PostgreSQL 16 local; navegador com WhatsApp e IA **simulados**: roteiro novo e repetição dos anteriores.
+- **NÃO executados:** respostas da IA real; número real.
+- **Pendente:** aplicar a 0012 antes de publicar; chave da Anthropic na Vercel; informações e perguntas da clínica; aviso de privacidade.

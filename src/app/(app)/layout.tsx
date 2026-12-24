@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/contatos/quadro", label: "Quadro", icon: "board" },
         { href: "/agenda", label: "Agenda", icon: "cal" },
         ...(can(s.role, "campaigns:manage") ? [{ href: "/campanhas", label: "Campanhas", icon: "send" as const }] : []),
+        ...(can(s.role, "ai:manage") ? [{ href: "/assistente", label: "Assistente", icon: "bot" as const }] : []),
       ],
       // Etapa 08 do roadmap: aparece para a equipe saber o que vem.
       soon: [{ label: "Automações", icon: "zap" }],

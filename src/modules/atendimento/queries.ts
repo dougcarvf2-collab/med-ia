@@ -75,11 +75,12 @@ export type MessageRow = {
   created_at: string;
 };
 export type ScheduledRow = { id: string; body: string; send_at: string; status: "agendada" | "falhou" };
+export type SuggestionRow = { id: string; body: string; reason: string | null };
 export type AssistantRow = { state: "ativa" | "parada"; reason: string | null; summary: string | null; replies: number };
 
 export async function getConversation(orgId: string, id: string) {
   const supabase = await createClient();
-  const [{ data: conv }, { data: msgs }, { data: scheduled }, { data: assistant }] = await Promise.all([
+  const [{ data: conv }, { data: msgs }, { data: scheduled }, { data: assistant }, { data: suggestion }] = await Promise.all([
     supabase.from("conversations").select(COLS).eq("organization_id", orgId).eq("id", id).maybeSingle(),
     supabase
       .from("messages")
@@ -96,6 +97,7 @@ export async function getConversation(orgId: string, id: string) {
       .order("send_at")
       .limit(20),
     supabase.from("ai_conversations").select("state,reason,summary,replies").eq("conversation_id", id).maybeSingle(),
+    supabase.from("ai_suggestions").select("id,body,reason").eq("conversation_id", id).eq("status", "pendente").maybeSingle(),
   ]);
   if (!conv) return null;
   return {
@@ -103,7 +105,28 @@ export async function getConversation(orgId: string, id: string) {
     messages: ((msgs ?? []) as MessageRow[]).reverse(),
     scheduled: (scheduled ?? []) as ScheduledRow[],
     assistant: assistant as AssistantRow | null,
+    suggestion: suggestion as SuggestionRow | null,
   };
+}
+
+/** O que a assistente fez nas conversas da lista: sugestão esperando, atendendo ou passou para a equipe. */
+export async function assistantMarks(ids: string[]) {
+  const marks = new Map<string, "sugestao" | "atendendo" | "equipe">();
+  if (!ids.length) return marks;
+  const supabase = await createClient();
+  // Em blocos: a lista vai na URL do pedido.
+  for (let i = 0; i < ids.length; i += 100) {
+    const some = ids.slice(i, i + 100);
+    const [{ data: states }, { data: waiting }] = await Promise.all([
+      supabase.from("ai_conversations").select("conversation_id,state,reason").gt("replies", 0).in("conversation_id", some),
+      supabase.from("ai_suggestions").select("conversation_id").eq("status", "pendente").in("conversation_id", some),
+    ]);
+    for (const a of states ?? [])
+      if (a.state === "ativa") marks.set(a.conversation_id, "atendendo");
+      else if (a.reason !== "equipe") marks.set(a.conversation_id, "equipe");
+    for (const w of waiting ?? []) marks.set(w.conversation_id, "sugestao");
+  }
+  return marks;
 }
 
 export async function teamMembers(orgId: string) {
