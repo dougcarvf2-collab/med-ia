@@ -13,7 +13,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { cn } from "@/shared/ui/cn";
 import { Icon, type IconName } from "@/shared/ui/icons";
-import { EmptyState, PageHeader, StatCard, StatGrid } from "@/shared/ui/page-parts";
+import { BrandBanner, EmptyState, StatCard, StatGrid } from "@/shared/ui/page-parts";
 import { Progress } from "@/shared/ui/progress";
 
 export const metadata: Metadata = { title: "Visão geral" };
@@ -58,14 +58,14 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <PageHeader
+      <BrandBanner
         title={`${greeting()}, ${firstName(s.fullName)}`}
         description={`Resumo do atendimento da ${s.org.name}.`}
       >
-        <Link href="/contatos/novo" className={buttonVariants()}>
+        <Link href="/contatos/novo" className={cn(buttonVariants(), "bg-[#4fd1c9] text-[#0a2f33] hover:bg-[#7fe8e0]")}>
           <Icon name="plus" /> Novo contato
         </Link>
-      </PageHeader>
+      </BrandBanner>
 
       <StatGrid>
         {tiles.map((t) => (

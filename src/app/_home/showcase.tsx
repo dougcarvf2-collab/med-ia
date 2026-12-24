@@ -9,7 +9,7 @@ import css from "./home.module.css";
 
 function Shot({ s, sizes }: { s: Screen; sizes: string }) {
   return (
-    <div className="overflow-hidden rounded-2xl border bg-card p-1.5 shadow-xl shadow-primary/10">
+    <div className="overflow-hidden rounded-2xl rounded-bl-md border bg-card p-1.5 shadow-2xl shadow-[#0a2f33]/20">
       <Image src={s.image} alt={s.alt} sizes={sizes} placeholder="blur" className="h-auto w-full rounded-xl" />
     </div>
   );

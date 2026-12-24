@@ -6,6 +6,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "./button";
 import { cn } from "./cn";
+import { BrandArches } from "./logo";
 
 const side = "flex-col gap-1 overflow-y-auto bg-sidebar px-3 py-4 text-sidebar-foreground";
 
@@ -25,7 +26,10 @@ export function ShellFrame({
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-      <aside className={cn(side, "sticky top-0 hidden h-dvh lg:flex")}>{sidebar}</aside>
+      <aside className={cn(side, "sticky top-0 isolate hidden h-dvh lg:flex")}>
+        <BrandArches className="-right-16 -bottom-10 -z-10 w-72 text-[#4fd1c9]/7" />
+        {sidebar}
+      </aside>
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/90 px-3 backdrop-blur-md sm:px-6">
           <Dialog.Root open={open} onOpenChange={setOpen}>

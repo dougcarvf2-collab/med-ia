@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 import { LinkSession } from "@/core/auth/link-session";
 import { createClient } from "@/infrastructure/supabase/server";
@@ -7,15 +7,16 @@ import { Badge } from "@/shared/ui/badge";
 import { buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { Icon } from "@/shared/ui/icons";
-import { BrandLogo, MARK_ARCHES } from "./_home/brand-logo";
+import clinica from "@/shared/ui/img/clinica.webp";
+import { BrandArches } from "@/shared/ui/logo";
+import { BrandLogo } from "./_home/brand-logo";
 import { PLANS, SOON, STEPS, TESTIMONIALS, TRUST } from "./_home/content";
 import { HeroScene } from "./_home/hero-scene";
 import css from "./_home/home.module.css";
+import equipe from "./_home/img/equipe.webp";
 import { Reveal } from "./_home/reveal";
 import { Showcase } from "./_home/showcase";
 import { Testimonials } from "./_home/testimonials";
-
-const display = Bricolage_Grotesque({ subsets: ["latin"], display: "swap", variable: "--font-bricolage" });
 
 export const metadata: Metadata = {
   title: { absolute: "MED.IA · Atendimento, contatos e agenda para clínicas" },
@@ -53,23 +54,6 @@ function Actions({ contact, enter }: { contact: string | null; enter: { href: st
   );
 }
 
-/** Curvas da logo em tamanho grande, só como desenho de fundo. */
-function Arches({ className }: { className?: string }) {
-  return (
-    <svg viewBox="9 14 22 17" className={cn("pointer-events-none absolute", className)} fill="none" aria-hidden="true">
-      <path
-        d={MARK_ARCHES}
-        pathLength={1}
-        className={css.draw}
-        stroke="#4fd1c9"
-        strokeOpacity={0.16}
-        strokeWidth={2.6}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export default async function Home() {
   const supabase = await createClient();
   const {
@@ -80,13 +64,13 @@ export default async function Home() {
   const nav = [
     ["#sistema", "O sistema"],
     ["#como-funciona", "Como funciona"],
-    ["#seguranca", "Segurança"],
     ...(TESTIMONIALS.length ? [["#depoimentos", "Depoimentos"]] : []),
+    ["#seguranca", "Segurança"],
     ["#planos", "Planos"],
   ];
 
   return (
-    <div className={cn(display.variable, "min-h-dvh overflow-x-clip bg-background")}>
+    <div className={"min-h-dvh overflow-x-clip bg-background"}>
       <header className={cn(DARK, "sticky top-0 z-20 border-b border-white/10")}>
         <div className={cn(WRAP, "flex h-18 items-center justify-between gap-6")}>
           <Link href="/" aria-label="MED.IA, página inicial" className="focus-visible:outline-[#4fd1c9]">
@@ -107,7 +91,7 @@ export default async function Home() {
 
       <main>
         <section className={cn(DARK, "relative overflow-hidden")}>
-          <Arches className="-right-24 -bottom-24 w-[820px] max-w-none max-lg:hidden" />
+          <BrandArches className="-right-24 -bottom-24 w-[820px] max-w-none max-lg:hidden" pathClassName={css.draw} />
           <div
             className={cn(
               WRAP,
@@ -193,8 +177,17 @@ export default async function Home() {
 
         <section id="seguranca" className={cn(DARK, "scroll-mt-18 py-20 lg:py-28")}>
           <div className={cn(WRAP, "grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20")}>
-            <Reveal>
+            <Reveal className="flex flex-col gap-10">
               <h2 className={H2}>Feito para respeitar o consultório</h2>
+              <div className="overflow-hidden rounded-3xl rounded-bl-lg shadow-2xl shadow-black/40">
+                <Image
+                  src={equipe}
+                  alt="Médico e recepcionista conversam no balcão de uma clínica"
+                  sizes="(min-width: 1024px) 460px, 100vw"
+                  placeholder="blur"
+                  className={cn(css.scroll, "h-auto w-full")}
+                />
+              </div>
             </Reveal>
             <ul className="flex flex-col divide-y divide-white/15">
               {TRUST.map((t, i) => (
@@ -235,6 +228,7 @@ export default async function Home() {
                 <article
                   key={p.name}
                   className={cn(
+                    css.lift,
                     "flex flex-col gap-5 rounded-3xl rounded-bl-lg border p-7",
                     p.featured ? cn(DARK, "border-transparent") : "bg-card",
                   )}
@@ -264,8 +258,10 @@ export default async function Home() {
         </section>
       </main>
 
-      <footer className={cn(DARK, "relative overflow-hidden")}>
-        <div className={cn(WRAP, "flex flex-col gap-16 pt-20 pb-10")}>
+      <footer className={cn(DARK, "relative isolate overflow-hidden")}>
+        <Image src={clinica} alt="" fill sizes="100vw" className={cn(css.scroll, "-z-20 object-cover")} />
+        <span className="absolute inset-0 -z-10 bg-linear-to-t from-[#0a2f33] from-25% to-[#0a2f33]/45" />
+        <div className={cn(WRAP, "flex flex-col gap-24 pt-28 pb-10 lg:gap-32 lg:pt-40")}>
           <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-end lg:justify-between">
             <p className={cn(H2, "max-w-2xl")}>Organize o atendimento da clínica com o MED.IA.</p>
             <Actions contact={contact} enter={enter} />
@@ -273,7 +269,8 @@ export default async function Home() {
           <div className="flex flex-col gap-5 border-t border-white/15 pt-8 sm:flex-row sm:items-center sm:justify-between">
             <BrandLogo onDark className="h-8 self-start" />
             <span className="text-[13px] text-white/70">
-              © {new Date().getFullYear()} MED.IA · Atendimento administrativo para clínicas
+              © {new Date().getFullYear()} MED.IA · Atendimento administrativo para clínicas. Fotos ilustrativas,
+              criadas por IA.
             </span>
             <Link href="/login" className="text-[13px] font-medium text-[#4fd1c9] hover:underline">
               Área da clínica

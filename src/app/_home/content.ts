@@ -4,6 +4,9 @@ import agenda from "./img/agenda.webp";
 import atendimento from "./img/atendimento.webp";
 import campanhas from "./img/campanhas.webp";
 import contatos from "./img/contatos.webp";
+import andre from "./img/pessoa-andre.webp";
+import camila from "./img/pessoa-camila.webp";
+import luiza from "./img/pessoa-luiza.webp";
 
 export type Screen = {
   id: string;
@@ -81,7 +84,7 @@ export const TRUST: { icon: IconName; title: string; text: string }[] = [
   {
     icon: "shield",
     title: "Cada clínica, seus dados",
-    text: "Os dados de cada clínica ficam isolados. Só a equipe dela tem acesso.",
+    text: "Os dados de uma clínica não aparecem para outra. Só a equipe dela e a administração do MED.IA têm acesso.",
   },
   {
     icon: "team",
@@ -109,10 +112,43 @@ export const PLANS = [
   },
 ];
 
-export type Testimonial = { quote: string; name: string; role: string; clinic: string; photo?: StaticImageData };
+export type Testimonial = {
+  quote: string;
+  name: string;
+  role: string;
+  clinic: string;
+  photo?: StaticImageData;
+  /** Pessoa e texto fictícios: o cartão e a seção avisam na tela. */
+  example?: boolean;
+};
 
 /**
- * Depoimentos REAIS, com autorização por escrito de quem deu. Enquanto a lista estiver vazia,
- * a seção não aparece na página. Não publicar exemplos nem textos inventados.
+ * Exemplos pedidos pelo dono do produto para o modelo de teste: ninguém aqui existe (retratos gerados por IA) e a
+ * página diz isso. Antes de vender o sistema, trocar por depoimentos REAIS, com autorização por escrito, sem `example`.
  */
-export const TESTIMONIALS: Testimonial[] = [];
+export const TESTIMONIALS: Testimonial[] = [
+  {
+    quote: "Antes eu procurava a conversa em três celulares. Agora abro a tela e sei quem já foi respondido.",
+    name: "Camila Duarte",
+    role: "Coordenadora de recepção",
+    clinic: "clínica de exemplo",
+    photo: camila,
+    example: true,
+  },
+  {
+    quote: "Entre uma consulta e outra, vejo a agenda do dia e o que a recepção combinou com cada paciente.",
+    name: "Dr. André Salles",
+    role: "Médico",
+    clinic: "consultório de exemplo",
+    photo: andre,
+    example: true,
+  },
+  {
+    quote: "As etiquetas mostram quem falta confirmar. Eu começo o dia sabendo para quem mandar mensagem.",
+    name: "Luiza Nogueira",
+    role: "Secretária",
+    clinic: "clínica de exemplo",
+    photo: luiza,
+    example: true,
+  },
+];

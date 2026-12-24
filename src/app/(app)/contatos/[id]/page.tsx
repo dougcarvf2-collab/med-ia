@@ -91,7 +91,7 @@ export default async function ContactPage({
           <div className="flex min-w-0 items-center gap-4">
             <Avatar name={c.name} size="lg" />
             <div className="flex min-w-0 flex-col gap-1.5">
-              <h1 className="text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">{c.name}</h1>
+              <h1 className="font-display text-[26px] leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">{c.name}</h1>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground tabular-nums">{formatPhone(c.phone)}</span>
                 <StatusBadge status={c.status} />

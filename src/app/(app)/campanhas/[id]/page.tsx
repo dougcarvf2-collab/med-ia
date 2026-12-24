@@ -71,7 +71,7 @@ export default async function CampaignPage({
       <Card>
         <CardContent className="gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-2xl leading-8 font-semibold tracking-tight">{c.name}</h1>
+            <h1 className="font-display text-[26px] leading-8 font-semibold tracking-tight">{c.name}</h1>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Badge tone={CAMPAIGN_STATUS_TONE[c.status]}>{CAMPAIGN_STATUS_LABEL[c.status]}</Badge>
               <span>{c.channel === "web" ? "WhatsApp Web" : `${c.template_name} · ${c.template_lang}`}</span>
