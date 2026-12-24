@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { can } from "@/core/permissions";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { contactStats, listContacts } from "@/modules/crm/queries";
 import {
@@ -39,6 +40,7 @@ function hrefFor(f: Partial<ListFilters>) {
 
 export default async function ContactsPage({ searchParams }: { searchParams: SP }) {
   const s = await requireOrgSession("crm:view");
+  const edit = can(s.role, "crm:edit");
   const raw = await searchParams;
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
   const f = listFilters.parse({
@@ -64,16 +66,20 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
           filtered ? (total === 1 ? "encontrado" : "encontrados") : total === 1 ? "cadastrado" : "cadastrados"
         }`}
       >
-        <Segmented
-          label="Visualização"
-          items={[
-            { href: "/contatos", label: "Lista", active: true },
-            { href: "/contatos/quadro", label: "Quadro", active: false },
-          ]}
-        />
-        <Link href="/contatos/novo" className={buttonVariants()}>
-          <Icon name="plus" /> Novo contato
-        </Link>
+        {edit && (
+          <>
+            <Segmented
+              label="Visualização"
+              items={[
+                { href: "/contatos", label: "Lista", active: true },
+                { href: "/contatos/quadro", label: "Quadro", active: false },
+              ]}
+            />
+            <Link href="/contatos/novo" className={buttonVariants()}>
+              <Icon name="plus" /> Novo contato
+            </Link>
+          </>
+        )}
       </PageHeader>
 
       <FilterChips
@@ -122,7 +128,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
             icon={filtered ? "search" : "users"}
             title={filtered ? "Nenhum contato encontrado" : "Nenhum contato ainda"}
             action={
-              !filtered && (
+              !filtered &&
+              edit && (
                 <Link href="/contatos/novo" className={buttonVariants()}>
                   <Icon name="plus" /> Cadastrar contato
                 </Link>
@@ -131,7 +138,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: SP 
           >
             {filtered
               ? "Tente outro nome ou telefone, ou limpe os filtros."
-              : "Cadastre o primeiro contato ou conecte o WhatsApp em Configurações: a agenda do celular e quem escrever para a clínica entram aqui sozinhos."}
+              : !edit
+                ? "Aqui aparecem os contatos das suas conversas e dos horários marcados com você."
+                : "Cadastre o primeiro contato ou conecte o WhatsApp em Configurações: a agenda do celular e quem escrever para a clínica entram aqui sozinhos."}
           </EmptyState>
         ) : (
           <Table>

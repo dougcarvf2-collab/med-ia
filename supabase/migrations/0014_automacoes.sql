@@ -1,4 +1,5 @@
 -- MED.IA · Automações sem IA: horários dos profissionais, lembrete com confirmação e regras prontas.
+-- EM ANDAMENTO: ainda não aplicada em produção (faltam as telas; etapa 3 do plano). Aplique só junto com elas.
 -- Tudo começa desligado. As mensagens saem pela conexão do WhatsApp Web (fila de sempre), nunca por aqui direto.
 
 /* ---------- Agenda: horários do profissional e horário duplicado ---------- */
@@ -164,6 +165,9 @@ revoke all on public.automation_settings, public.appointment_reminders, public.a
 grant select on public.appointment_reminders to authenticated;
 create policy appointment_reminders_select on public.appointment_reminders for select to authenticated
   using (public.is_member(organization_id));
+create policy appointment_reminders_doctor on public.appointment_reminders as restrictive for select to authenticated
+  using ((select public.my_doctor_org()) is distinct from organization_id
+         or exists (select 1 from public.appointments a where a.id = appointment_id));
 grant select, insert, update, delete on public.automation_settings, public.automation_rules to service_role;
 grant select on public.automation_runs, public.appointment_reminders, public.professional_hours to service_role;
 

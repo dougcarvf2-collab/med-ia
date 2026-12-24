@@ -22,13 +22,14 @@ export function ClinicMenu({
   badge,
   current,
   clinics = [],
-  manage = false,
+  manage,
 }: {
   title: string;
   badge?: string;
   current?: string;
   clinics?: { id: string; name: string }[];
-  manage?: boolean;
+  /** Endereço da página que administra as clínicas, para quem tem uma. */
+  manage?: string;
 }) {
   const [pending, start] = useTransition();
   const label = (
@@ -72,7 +73,7 @@ export function ClinicMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/admin">Gerenciar clínicas</Link>
+              <Link href={manage}>Gerenciar clínicas</Link>
             </DropdownMenuItem>
           </>
         )}

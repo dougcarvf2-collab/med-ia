@@ -1,4 +1,4 @@
--- Teste das automações: horário duplicado, lembrete com resposta e regras. Rode depois das migrações 0001 a 0013. Termina em ROLLBACK. Falha = "FALHOU: ...".
+-- Teste das automações: horário duplicado, lembrete com resposta e regras. Rode depois das migrações 0001 a 0014. Termina em ROLLBACK. Falha = "FALHOU: ...".
 begin;
 
 insert into auth.users (id, instance_id, aud, role, email) values

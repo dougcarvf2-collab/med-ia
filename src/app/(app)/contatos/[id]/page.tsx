@@ -71,6 +71,7 @@ export default async function ContactPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const s = await requireOrgSession("crm:view");
+  const edit = can(s.role, "crm:edit");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getContact(s.org.id, id);
@@ -111,22 +112,26 @@ export default async function ContactPage({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <form action={setContactStatus} className="flex items-center gap-2">
-              <input type="hidden" name="id" value={c.id} />
-              <NativeSelect name="status" defaultValue={c.status} aria-label="Situação" wrapperClassName="w-44">
-                {CONTACT_STATUS.map((st) => (
-                  <option key={st} value={st}>
-                    {STATUS_LABEL[st]}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Button variant="outline" type="submit">
-                Aplicar
-              </Button>
-            </form>
-            <Link className={buttonVariants({ variant: "outline" })} href={`/agenda/novo?contato=${c.id}`}>
-              <Icon name="cal" /> Agendar
-            </Link>
+            {edit && (
+              <form action={setContactStatus} className="flex items-center gap-2">
+                <input type="hidden" name="id" value={c.id} />
+                <NativeSelect name="status" defaultValue={c.status} aria-label="Situação" wrapperClassName="w-44">
+                  {CONTACT_STATUS.map((st) => (
+                    <option key={st} value={st}>
+                      {STATUS_LABEL[st]}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Button variant="outline" type="submit">
+                  Aplicar
+                </Button>
+              </form>
+            )}
+            {can(s.role, "agenda:edit") && (
+              <Link className={buttonVariants({ variant: "outline" })} href={`/agenda/novo?contato=${c.id}`}>
+                <Icon name="cal" /> Agendar
+              </Link>
+            )}
             {conversationId ? (
               <Link className={buttonVariants()} href={`/atendimento?aba=todas&c=${conversationId}`}>
                 <Icon name="chat" /> Abrir conversa
@@ -153,25 +158,29 @@ export default async function ContactPage({
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-5">
-          <Card>
-            <CardHeader title="Dados do contato" />
-            <CardContent>
-              <Form action={updateContact} submit="Salvar alterações">
-                <input type="hidden" name="id" value={c.id} />
-                <ContactFields v={c} />
-              </Form>
-            </CardContent>
-          </Card>
+          {edit && (
+            <Card>
+              <CardHeader title="Dados do contato" />
+              <CardContent>
+                <Form action={updateContact} submit="Salvar alterações">
+                  <input type="hidden" name="id" value={c.id} />
+                  <ContactFields v={c} />
+                </Form>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Histórico" />
             <CardContent className="gap-6">
-              <Form action={addNote} submit="Registrar anotação" variant="secondary">
-                <input type="hidden" name="contactId" value={c.id} />
-                <FormField label="Nova anotação" hint="sem dados clínicos">
-                  <Textarea name="body" maxLength={1000} className="min-h-16" />
-                </FormField>
-              </Form>
+              {edit && (
+                <Form action={addNote} submit="Registrar anotação" variant="secondary">
+                  <input type="hidden" name="contactId" value={c.id} />
+                  <FormField label="Nova anotação" hint="sem dados clínicos">
+                    <Textarea name="body" maxLength={1000} className="min-h-16" />
+                  </FormField>
+                </Form>
+              )}
               <ul className="flex flex-col">
                 {events.map((e) => (
                   <li key={e.id} className="group relative flex flex-col gap-0.5 pb-5 pl-7 last:pb-0">
@@ -208,12 +217,14 @@ export default async function ContactPage({
             <CardHeader
               title="Agenda"
               action={
-                <Link
-                  href={`/agenda/novo?contato=${c.id}`}
-                  className={buttonVariants({ variant: "ghost", size: "sm" })}
-                >
-                  <Icon name="plus" size={16} /> Novo horário
-                </Link>
+                can(s.role, "agenda:edit") && (
+                  <Link
+                    href={`/agenda/novo?contato=${c.id}`}
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
+                  >
+                    <Icon name="plus" size={16} /> Novo horário
+                  </Link>
+                )
               }
             />
             <CardContent className="pt-3">
@@ -240,67 +251,71 @@ export default async function ContactPage({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader title="Etiquetas" />
-            <CardContent>
-              {tags.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {tags.map((t) => (
-                    <form key={t.id} action={removeTag}>
-                      <input type="hidden" name="contactId" value={c.id} />
-                      <input type="hidden" name="tagId" value={t.id} />
-                      <TagBadge color={t.color}>
-                        {t.name}
-                        <button
-                          type="submit"
-                          aria-label={`Tirar etiqueta ${t.name}`}
-                          className="-mr-1 grid size-6 place-items-center rounded text-base leading-none hover:bg-foreground/10"
-                        >
-                          ×
-                        </button>
-                      </TagBadge>
-                    </form>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-muted-foreground">Sem etiquetas.</p>
-              )}
-              <Form action={addTag} submit="Adicionar etiqueta" variant="secondary">
-                <input type="hidden" name="contactId" value={c.id} />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField label="Etiqueta">
-                    <Input name="name" placeholder="Ex.: Retorno, Convênio" maxLength={40} autoComplete="off" />
-                  </FormField>
-                  <FormField label="Cor" hint="se for nova">
-                    <NativeSelect name="color" defaultValue="teal">
-                      {TAG_COLORS.map((col) => (
-                        <option key={col} value={col}>
-                          {COLOR_LABEL[col]}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </FormField>
-                </div>
-              </Form>
-            </CardContent>
-          </Card>
+          {edit && (
+            <Card>
+              <CardHeader title="Etiquetas" />
+              <CardContent>
+                {tags.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((t) => (
+                      <form key={t.id} action={removeTag}>
+                        <input type="hidden" name="contactId" value={c.id} />
+                        <input type="hidden" name="tagId" value={t.id} />
+                        <TagBadge color={t.color}>
+                          {t.name}
+                          <button
+                            type="submit"
+                            aria-label={`Tirar etiqueta ${t.name}`}
+                            className="-mr-1 grid size-6 place-items-center rounded text-base leading-none hover:bg-foreground/10"
+                          >
+                            ×
+                          </button>
+                        </TagBadge>
+                      </form>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">Sem etiquetas.</p>
+                )}
+                <Form action={addTag} submit="Adicionar etiqueta" variant="secondary">
+                  <input type="hidden" name="contactId" value={c.id} />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField label="Etiqueta">
+                      <Input name="name" placeholder="Ex.: Retorno, Convênio" maxLength={40} autoComplete="off" />
+                    </FormField>
+                    <FormField label="Cor" hint="se for nova">
+                      <NativeSelect name="color" defaultValue="teal">
+                        {TAG_COLORS.map((col) => (
+                          <option key={col} value={col}>
+                            {COLOR_LABEL[col]}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </FormField>
+                  </div>
+                </Form>
+              </CardContent>
+            </Card>
+          )}
 
-          <Card>
-            <CardHeader
-              title="Campanhas"
-              description={c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
-              className="pb-5"
-              action={
-                <form action={setOptOut}>
-                  <input type="hidden" name="id" value={c.id} />
-                  <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
-                  <Button variant="outline" size="sm" type="submit">
-                    {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
-                  </Button>
-                </form>
-              }
-            />
-          </Card>
+          {edit && (
+            <Card>
+              <CardHeader
+                title="Campanhas"
+                description={c.opt_out ? "Pediu para não receber campanhas." : "Pode receber campanhas da clínica."}
+                className="pb-5"
+                action={
+                  <form action={setOptOut}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <input type="hidden" name="optOut" value={c.opt_out ? "false" : "true"} />
+                    <Button variant="outline" size="sm" type="submit">
+                      {c.opt_out ? "Voltar a receber" : "Não enviar campanhas"}
+                    </Button>
+                  </form>
+                }
+              />
+            </Card>
+          )}
 
           {can(s.role, "crm:delete") && (
             <Card className="border-destructive/30">

@@ -1,5 +1,5 @@
 import { requireOrgSession } from "@/core/auth/session";
-import { ROLE_LABEL, can } from "@/core/permissions";
+import { PLANS, ROLE_LABEL, can } from "@/core/permissions";
 import { ClinicGuard } from "@/shared/ui/clinic-menu";
 import { Shell, type NavSection } from "@/shared/ui/shell";
 
@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/painel", label: "Visão geral", icon: "home" },
         { href: "/atendimento", label: "Atendimento", icon: "chat" },
         { href: "/contatos", label: "Contatos", icon: "users" },
-        { href: "/contatos/quadro", label: "Quadro", icon: "board" },
+        ...(can(s.role, "crm:edit") ? [{ href: "/contatos/quadro", label: "Quadro", icon: "board" as const }] : []),
         { href: "/agenda", label: "Agenda", icon: "cal" },
         ...(can(s.role, "campaigns:manage") ? [{ href: "/campanhas", label: "Campanhas", icon: "send" as const }] : []),
         ...(can(s.role, "ai:manage") ? [{ href: "/assistente", label: "Assistente", icon: "bot" as const }] : []),
@@ -22,23 +22,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     {
       label: "Gestão",
       items: [
-        { href: "/equipe", label: "Equipe", icon: "team" },
+        ...(can(s.role, "team:view") ? [{ href: "/equipe", label: "Equipe", icon: "team" as const }] : []),
         ...(can(s.role, "settings:edit")
           ? [{ href: "/configuracoes", label: "Configurações", icon: "gear" as const }]
           : []),
-        ...(s.isSuperAdmin ? [{ href: "/admin", label: "Super Admin", icon: "shield" as const }] : []),
+        ...(s.alphaAccount ? [{ href: "/clinicas", label: "Minhas clínicas", icon: "shield" as const }] : []),
+        ...(s.isMaster ? [{ href: "/admin", label: "Administração MED.IA", icon: "shield" as const }] : []),
       ],
     },
   ];
+  const access = { team: ROLE_LABEL[s.role], alpha: "Alpha", master: "Admin master" }[s.access];
+  const manage = s.isMaster ? "/admin" : s.alphaAccount ? "/clinicas" : undefined;
   return (
     <Shell
       title={s.org.name}
-      sections={sections}
+      sections={sections.filter((x) => x.items.length > 0)}
       user={s.fullName}
-      subtitle={s.visiting ? "Super Admin" : ROLE_LABEL[s.role]}
+      subtitle={access}
       search
-      clinic={{ current: s.org.id, clinics: s.clinics, manage: s.isSuperAdmin }}
-      badge={s.org.plan === "start" ? "Plano Start" : "Plano Professional"}
+      clinic={{ current: s.org.id, clinics: s.clinics, manage }}
+      badge={`Plano ${PLANS[s.org.plan].label}`}
     >
       <ClinicGuard current={s.org.id} />
       {children}

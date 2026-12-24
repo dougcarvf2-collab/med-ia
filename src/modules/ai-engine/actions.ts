@@ -5,6 +5,7 @@ import { z } from "zod";
 import { audit } from "@/core/audit";
 import type { FormState } from "@/core/auth/actions";
 import { requireOrgSession } from "@/core/auth/session";
+import { PLANS } from "@/core/permissions";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
 import { faqForm, hasInfo, settingsForm } from "./first-contact";
@@ -19,6 +20,7 @@ export async function saveAssistant(_: FormState, form: FormData): Promise<FormS
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
+  if (v.enabled && !PLANS[s.org.plan].ai) return { error: "A assistente faz parte dos planos Premium e Alpha." };
   if (v.enabled && !aiReady()) return { error: "Falta a chave da Anthropic na Vercel (ANTHROPIC_API_KEY). Veja o passo abaixo." };
   const db = createAdminClient();
   if (v.enabled && !hasInfo(v.clinic_info)) {
@@ -112,6 +114,12 @@ export async function dismissQuestion(form: FormData) {
 
 /* ---------- Na conversa ---------- */
 
+/** Leitura com a sessão do usuário: o RLS diz se a sugestão é da clínica e de uma conversa que ele alcança. */
+async function canReachSuggestion(id: string) {
+  const { data } = await (await createClient()).from("ai_suggestions").select("id").eq("id", id).maybeSingle();
+  return Boolean(data);
+}
+
 /** Envia a sugestão, com ou sem mudança. O banco garante que ela sai uma vez só. */
 export async function sendSuggestion(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("inbox:reply");
@@ -119,6 +127,7 @@ export async function sendSuggestion(_: FormState, form: FormData): Promise<Form
     .object({ id: uuid, body: z.string().trim().min(1, "Escreva a mensagem.").max(4096, "Mensagem longa demais.") })
     .safeParse({ id: form.get("id"), body: form.get("body") });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!(await canReachSuggestion(parsed.data.id))) return { error: "Sugestão não encontrada." };
   const { data, error } = await createAdminClient().rpc("decide_ai_suggestion", {
     p_org: s.org.id,
     p_id: parsed.data.id,
@@ -134,7 +143,7 @@ export async function sendSuggestion(_: FormState, form: FormData): Promise<Form
 export async function discardSuggestion(form: FormData) {
   const s = await requireOrgSession("inbox:reply");
   const id = uuid.safeParse(form.get("id"));
-  if (!id.success) return;
+  if (!id.success || !(await canReachSuggestion(id.data))) return;
   await createAdminClient().rpc("decide_ai_suggestion", { p_org: s.org.id, p_id: id.data, p_user: s.userId, p_body: null });
   revalidatePath("/atendimento");
 }

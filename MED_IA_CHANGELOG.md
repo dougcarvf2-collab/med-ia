@@ -224,3 +224,15 @@ Pedido do dono do produto: pessoas que não existem para as provas sociais, bann
 - Migração 0012 aplicada em produção e PR 8 publicado. A assistente segue desligada, em espera a pedido do dono do produto.
 - Criados supabase/migrations/0014_automacoes.sql (horários do profissional, bloqueio de horário duplicado, lembrete com resposta e regras) e supabase/tests/automacoes.sql. **Não aplicada em produção e sem telas**: aguarda a decisão sobre o construtor de fluxos.
 - Testes: os 12 testes SQL passaram em PostgreSQL 16 local. Eles rodaram às 5h de Brasília: o envio do lembrete e da retomada só acontece de dia e ainda não foi exercitado.
+
+## 2026-12-24 — Etapa 1 do plano geral: planos e acessos
+Autorizada pelo dono do produto. **Não publicada:** a migração 0013 precisa ser aplicada antes do deploy.
+- **Criados:** supabase/migrations/0013_planos_e_acessos.sql, supabase/tests/planos_e_acessos.sql, /clinicas (conta Alpha), /admin/clinicas/[id], src/app/admin/layout.tsx, src/core/organizations/queries.ts e src/modules/whatsapp/number-cell.tsx.
+- **Planos:** Start (1 clínica, 2 usuários, sem IA), Premium (1 clínica, 5 usuários, IA) e Alpha (várias clínicas, 5 usuários em cada, IA). Limites no banco e no servidor. O antigo Professional vira Premium. Mudar para um plano menor não apaga nada: o sistema pede para resolver antes o que passa do limite.
+- **Acessos:** Alpha abre só as clínicas da própria conta; cada pessoa da equipe fica em uma clínica; Médico vê a própria agenda, as conversas em que é responsável e os contatos delas, sem cadastrar nem transferir. O papel Administrador deixa de ser oferecido, mas continua valendo para quem já tem.
+- **Admin master (antes Super Admin):** vê todas as contas e pessoas, muda plano e papel. Para abrir uma clínica, informa o motivo; o acesso vale 8 horas e a clínica vê a data e o motivo em Configurações.
+- **Corrigido:** o link do convite sumia da tela quando a pessoa convidada ocupava a última vaga do plano.
+- **Preservado:** WhatsApp, campanhas, regras da assistente e página inicial (ainda cita Professional, até os preços serem aprovados). A base das automações passou de 0013 para 0014 e segue sem aplicar.
+- **Testes executados:** 13 testes SQL em PostgreSQL 16 local; migração 0013 sobre dados do formato antigo; typecheck; 68 testes unitários; next build; telas no Chromium com médico, atendente, responsável, Alpha e admin master, com login e convite simulados.
+- **NÃO executados:** produção, convite real, Safari e Firefox.
+- **Pendente (dono do produto):** autorizar a publicação e dizer se cada um dos 3 administradores atuais é Alpha, médico ou atendente.

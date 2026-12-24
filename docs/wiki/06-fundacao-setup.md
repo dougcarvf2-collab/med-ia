@@ -42,14 +42,14 @@ Em **Super Admin › Clínicas**, o botão **Abrir** entra na clínica com acess
 | Cadastro de usuários | `/equipe` (convite por e-mail) |
 | Permissões | `src/core/permissions.ts` (servidor) + políticas RLS (banco) |
 | Isolamento multi-tenant | RLS em todas as tabelas, testado em `supabase/tests/isolation.sql` |
-| Limite por plano | gatilho `enforce_seat_limit` (Start: 2 usuários, Professional: 5) |
+| Limite por plano | gatilho `enforce_seat_limit` (Start: 2 usuários; Premium e Alpha: 5 por clínica). Clínicas por conta e IA por plano: migração 0013 |
 | Auditoria | tabela `audit_logs`, escrita por `src/core/audit.ts` |
 | Painel administrativo inicial | `/admin`, `/configuracoes` |
 
 ## 6. Decisões tomadas nesta etapa (revise)
 - Cada usuário pertence a **uma** clínica (a mais antiga, se houver mais de uma).
 - Papéis: Responsável (owner), Administrador, Atendente. Ninguém cria um Responsável pela tela de equipe.
-- O limite de usuários do Professional (5) é uma suposição minha: o plano só dizia "mais usuários". Confirme.
+- Planos Start, Premium (antigo Professional) e Alpha: limites em `src/core/permissions.ts` e no banco (0013).
 - Convite e recuperação usam o e-mail padrão do Supabase, que tem limite de envios. Para produção é preciso configurar um provedor de e-mail próprio (SMTP).
 - Enquanto não houver SMTP (`AUTH_EMAIL_ENABLED` diferente de `true`), o convite gera um link para copiar ou mandar pelo WhatsApp, e em **Equipe › Gerar link de acesso** o administrador gera um link de nova senha para qualquer pessoa abaixo dele.
 - Para ligar o e-mail: Supabase › Authentication › Emails › SMTP Settings (ex.: Brevo, Resend ou o e-mail do domínio), depois `AUTH_EMAIL_ENABLED=true` na Vercel e novo deploy.

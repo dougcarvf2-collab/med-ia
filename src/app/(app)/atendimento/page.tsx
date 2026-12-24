@@ -109,7 +109,10 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
   const s = await requireOrgSession("inbox:view");
   const raw = await searchParams;
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
-  const tab: Tab = (TABS as readonly string[]).includes(one("aba") ?? "") ? (one("aba") as Tab) : "pendentes";
+  // O médico vê só as conversas em que é o responsável: não há fila de pendentes nem troca de responsável.
+  const assign = can(s.role, "inbox:assign");
+  const tabs = assign ? TABS : (["minhas", "concluidas"] as const);
+  const tab: Tab = tabs.find((t) => t === one("aba")) ?? tabs[0];
   const q = (one("q") ?? "").slice(0, 80);
   const show = Math.min(Math.max(Number(one("n")) || PAGE, PAGE), 1000);
   const label = /^[0-9a-f-]{36}$/i.test(one("etiqueta") ?? "") ? one("etiqueta")! : null;
@@ -180,7 +183,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
             <FilterChips
               label="Filas"
               className="flex-wrap gap-1 *:px-2.5"
-              items={TABS.map((t) => ({
+              items={tabs.map((t) => ({
                 href: href({ aba: t }),
                 label: TAB_LABEL[t],
                 active: t === tab,
@@ -304,7 +307,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                     )}
                   </span>
                 </span>
-                {c.status === "open" && c.assignee_id !== s.userId && !s.visiting && (
+                {assign && c.status === "open" && c.assignee_id !== s.userId && !s.visiting && (
                   <form action={takeConversation} className="max-sm:hidden">
                     <input type="hidden" name="id" value={c.id} />
                     <Button variant="outline" size="sm" type="submit">
@@ -320,7 +323,7 @@ export default async function InboxPage({ searchParams }: { searchParams: SP }) 
                     <span className="max-sm:sr-only">{c.status === "open" ? "Concluir" : "Reabrir"}</span>
                   </Button>
                 </form>
-                {c.status === "open" && (
+                {assign && c.status === "open" && (
                   <TransferMenu
                     id={c.id}
                     assignee={c.assignee_id}

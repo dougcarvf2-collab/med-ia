@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { can } from "@/core/permissions";
 import { contactStats, recentContacts } from "@/modules/crm/queries";
 import { inboxCounts } from "@/modules/atendimento/queries";
 import { listAppointments } from "@/modules/agenda/queries";
@@ -41,13 +42,18 @@ export default async function DashboardPage() {
   ]);
   const todayAppts = appts.filter((a) => a.status !== "cancelado");
   const tiles: { label: string; value: number; href: string; icon: IconName; tone: Tone }[] = [
-    {
-      label: "Conversas pendentes",
-      value: inbox.pendentes,
-      href: "/atendimento?aba=pendentes",
-      icon: "inbox",
-      tone: "wa",
-    },
+    // O médico vê só as conversas dele: não há fila de pendentes.
+    ...(can(s.role, "inbox:assign")
+      ? [
+          {
+            label: "Conversas pendentes",
+            value: inbox.pendentes,
+            href: "/atendimento?aba=pendentes",
+            icon: "inbox" as const,
+            tone: "wa" as const,
+          },
+        ]
+      : []),
     { label: "Minhas conversas", value: inbox.minhas, href: "/atendimento?aba=minhas", icon: "chat", tone: "br" },
     { label: "Horários hoje", value: todayAppts.length, href: "/agenda", icon: "cal", tone: "in" },
     { label: "Contatos", value: st.total, href: "/contatos", icon: "users", tone: "br" },
@@ -62,9 +68,11 @@ export default async function DashboardPage() {
         title={`${greeting()}, ${firstName(s.fullName)}`}
         description={`Resumo do atendimento da ${s.org.name}.`}
       >
-        <Link href="/contatos/novo" className={cn(buttonVariants(), "bg-[#4fd1c9] text-[#0a2f33] hover:bg-[#7fe8e0]")}>
-          <Icon name="plus" /> Novo contato
-        </Link>
+        {can(s.role, "crm:edit") && (
+          <Link href="/contatos/novo" className={cn(buttonVariants(), "bg-[#4fd1c9] text-[#0a2f33] hover:bg-[#7fe8e0]")}>
+            <Icon name="plus" /> Novo contato
+          </Link>
+        )}
       </BrandBanner>
 
       <StatGrid>
