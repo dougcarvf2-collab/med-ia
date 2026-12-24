@@ -35,6 +35,12 @@
   }
 }
 
+@keyframes drift {
+  from {
+    transform: scale(1.08);
+  }
+}
+
 .rise {
   animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: var(--d, 0s);
@@ -78,4 +84,32 @@
 }
 .screen {
   animation: rise 0.45s ease-out both;
+}
+
+/* Fotos: um afastamento lento, uma vez só. */
+.drift {
+  animation: drift 9s cubic-bezier(0.2, 0.6, 0.2, 1) both;
+}
+
+/* Cartões: a sombra cresce e o cartão sobe um pouco quando o cursor passa. */
+.lift {
+  box-shadow: 0 1px 2px rgb(10 47 51 / 0.06);
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.35s ease-out;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 2px 6px rgb(10 47 51 / 0.08),
+      0 22px 44px -16px rgb(10 47 51 / 0.32);
+  }
+}
+/* Fotos fora da abertura: o afastamento acompanha a rolagem, onde o navegador permite. */
+@supports (animation-timeline: view()) {
+  .scroll {
+    animation: drift linear both;
+    animation-timeline: view();
+  }
 }

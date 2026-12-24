@@ -1,13 +1,15 @@
+import Image from "next/image";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { cn } from "@/shared/ui/cn";
 import { Icon } from "@/shared/ui/icons";
 import css from "./home.module.css";
+import recepcao from "./img/recepcao.webp";
 
 const at = (seconds: number) => ({ "--d": `${seconds}s` }) as React.CSSProperties;
 const IN = "self-start rounded-bl-md bg-card shadow-sm";
 const OUT = "self-end rounded-br-md bg-primary text-primary-foreground shadow-sm";
-const BUBBLE = "max-w-[82%] rounded-2xl px-4 py-2.5 text-[15px] leading-snug";
+const BUBBLE = "max-w-[88%] rounded-2xl px-3.5 py-2 text-sm leading-snug";
 
 function Typing({ delay }: { delay: number }) {
   return (
@@ -26,36 +28,54 @@ function Typing({ delay }: { delay: number }) {
   );
 }
 
-/** Cena da abertura: a conversa acontece e termina em um horário marcado. Ilustração, com nome fictício. */
+/** Cena da abertura: na recepção, a conversa acontece e termina em um horário marcado. Pessoa e nome fictícios. */
 export function HeroScene() {
   return (
-    <div className="relative mx-auto w-full max-w-[500px] pb-12 lg:mr-0" aria-hidden="true">
+    <div className="relative mx-auto flex w-full max-w-[540px] flex-col lg:mr-0" aria-hidden="true">
       <div
-        className={cn(css.rise, "overflow-hidden rounded-3xl bg-background text-foreground shadow-2xl")}
-        style={at(0.15)}
+        className={cn(
+          css.rise,
+          "relative aspect-4/5 w-[88%] self-end overflow-hidden rounded-[36px] rounded-bl-xl shadow-2xl shadow-black/50",
+        )}
       >
-        <div className="flex items-center gap-3 bg-card px-5 py-4">
-          <Avatar name="Mariana Costa" />
+        <Image
+          src={recepcao}
+          alt=""
+          fill
+          priority
+          sizes="(min-width: 640px) 475px, 88vw"
+          className={cn(css.drift, "object-cover")}
+        />
+        <span className="absolute inset-0 bg-linear-to-t from-[#0a2f33]/80 via-[#0a2f33]/10 to-transparent" />
+      </div>
+
+      <div
+        className={cn(
+          css.rise,
+          "relative -mt-36 w-[84%] overflow-hidden rounded-2xl rounded-bl-md bg-background/95 text-foreground shadow-2xl shadow-black/40 backdrop-blur-md sm:-mt-60 sm:w-[66%]",
+        )}
+        style={at(0.35)}
+      >
+        <div className="flex items-center gap-3 bg-card px-4 py-3">
+          <Avatar name="Mariana Costa" size="sm" />
           <div className="flex flex-1 flex-col">
-            <b className="font-semibold">Mariana Costa</b>
+            <b className="text-[13px] leading-5 font-semibold">Mariana Costa</b>
             <span className="text-xs text-muted-foreground">Com Bruna, da recepção</span>
           </div>
-          <span className="grid">
-            <span className={cn(css.pop, "col-start-1 row-start-1")} style={at(4.6)}>
-              <Badge tone="ok">Agendado</Badge>
-            </span>
+          <span className={css.pop} style={at(4.6)}>
+            <Badge tone="ok">Agendado</Badge>
           </span>
         </div>
-        <div className="flex flex-col gap-2.5 px-5 pt-6 pb-24">
-          <div className={cn(css.rise, BUBBLE, IN)} style={at(0.7)}>
+        <div className="flex flex-col gap-2 px-4 pt-4 pb-9">
+          <div className={cn(css.rise, BUBBLE, IN)} style={at(0.9)}>
             Olá! Gostaria de marcar uma primeira consulta.
           </div>
-          <div className={cn(css.rise, BUBBLE, OUT)} style={at(1.6)}>
+          <div className={cn(css.rise, BUBBLE, OUT)} style={at(1.7)}>
             Claro, Mariana! Você prefere manhã ou tarde?
           </div>
           <div className="relative">
-            <Typing delay={2.2} />
-            <div className={cn(css.rise, BUBBLE, IN, "w-fit")} style={at(3.05)}>
+            <Typing delay={2.3} />
+            <div className={cn(css.rise, BUBBLE, IN, "w-fit")} style={at(3.1)}>
               Pode ser na terça de manhã?
             </div>
           </div>
@@ -65,13 +85,13 @@ export function HeroScene() {
       <div
         className={cn(
           css.pop,
-          "absolute right-0 bottom-0 left-6 flex items-center gap-4 rounded-2xl border bg-card p-4 text-foreground shadow-2xl sm:-right-6 sm:left-16 sm:p-5",
+          "relative -mt-5 flex w-[88%] self-end items-center gap-4 rounded-2xl border bg-card p-3.5 text-foreground shadow-2xl shadow-black/40 sm:-mr-5 sm:w-[70%]",
         )}
         style={at(4)}
       >
-        <span className="flex w-16 shrink-0 flex-col items-center overflow-hidden rounded-xl border text-center">
+        <span className="flex w-14 shrink-0 flex-col items-center overflow-hidden rounded-xl border text-center">
           <span className="w-full bg-primary py-0.5 text-xs font-medium text-primary-foreground">Ter</span>
-          <span className="py-1 text-2xl leading-8 font-semibold tabular-nums">12</span>
+          <span className="text-xl leading-8 font-semibold tabular-nums">12</span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="font-semibold">Primeira consulta</b>
