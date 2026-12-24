@@ -27,7 +27,7 @@ export function Shell({
   /** Busca de contatos no topo (só nas telas da clínica). */
   search?: boolean;
   /** Clínicas que a pessoa pode abrir (mostra a troca quando há mais de uma). */
-  clinic?: { current: string; clinics: { id: string; name: string }[]; manage: boolean };
+  clinic?: { current: string; clinics: { id: string; name: string }[]; manage?: string };
   children: React.ReactNode;
 }) {
   const sidebar = (

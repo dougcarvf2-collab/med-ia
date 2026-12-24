@@ -6,22 +6,37 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
-import { getSession, requireOrgSession, requireSuperAdmin } from "@/core/auth/session";
+import { getSession, requireOrgSession, requireMaster } from "@/core/auth/session";
 import { audit } from "@/core/audit";
-import { PLAN_SEATS, assignableRoles } from "@/core/permissions";
+import { PLANS, assignableRoles, managesRole, type Role } from "@/core/permissions";
 import type { FormState } from "@/core/auth/actions";
 import { siteUrl } from "@/core/site-url";
 import { CLINIC_COOKIE } from "./clinic";
 import { inviteMessage, inviteOrLink, recoveryLink } from "./invite";
 
-/* ---------- Super Admin ---------- */
+const uuid = z.string().uuid();
+const clinicName = z.string().trim().min(2, "Informe o nome da clínica.").max(120);
+
+/** Recusas do banco (migração 0013) em português. */
+const REFUSED: [string, string][] = [
+  ["clinic_limit_reached", "O plano desta conta permite uma clínica ativa. Suspenda as outras ou mude para o Alpha."],
+  ["seat_limit_reached", "A equipe passa do limite de usuários desse plano. Remova alguém antes de mudar."],
+  ["clinic_without_owner", "Há clínica sem responsável. Escolha um responsável na equipe dela antes de mudar o plano."],
+  ["plan_not_alpha", "Só conta no plano Alpha pode ter pessoas com acesso a todas as clínicas."],
+  ["last_owner", "A conta precisa de pelo menos um responsável. Escolha outra pessoa antes."],
+  ["memberships_one_clinic", "Esse e-mail já faz parte de outra clínica."],
+  ["user_in_other_account", "Esse e-mail já faz parte de outra conta."],
+];
+const refusal = (message: string, fallback: string) => REFUSED.find(([code]) => message.includes(code))?.[1] ?? fallback;
+
+/* ---------- Admin master ---------- */
 
 export async function createOrganization(_: FormState, form: FormData): Promise<FormState> {
-  const actor = await requireSuperAdmin();
+  const actor = await requireMaster();
   const parsed = z
     .object({
-      name: z.string().trim().min(2, "Informe o nome da clínica.").max(120),
-      plan: z.enum(["start", "professional"]),
+      name: clinicName,
+      plan: z.enum(["start", "premium", "alpha"]),
       ownerEmail: z.string().trim().toLowerCase().email("E-mail do responsável inválido."),
       ownerName: z.string().trim().min(2, "Informe o nome do responsável.").max(120),
     })
@@ -44,9 +59,9 @@ export async function createOrganization(_: FormState, form: FormData): Promise<
     owner: invited.userId,
   });
   if (error) {
-    // desfaz o convite se a clínica não nasceu (nunca apaga conta que já existia)
-    if (invited.mode !== "existing") await admin.auth.admin.deleteUser(invited.userId);
-    return { error: "Não foi possível criar a clínica. Nada foi salvo." };
+    // desfaz o convite se a conta não nasceu (nunca apaga usuário que já existia)
+    if (invited.mode !== "existing") await undoInvite(invited.userId);
+    return { error: refusal(error.message, "Não foi possível criar a conta. Nada foi salvo.") };
   }
 
   await audit({
@@ -58,21 +73,21 @@ export async function createOrganization(_: FormState, form: FormData): Promise<
     meta: { plan },
   });
   revalidatePath("/admin");
-  return { ok: inviteMessage(invited, ownerEmail, "Clínica criada."), link: invited.link };
+  return { ok: inviteMessage(invited, ownerEmail, "Conta criada."), link: invited.link };
 }
 
-export async function setOrganizationStatus(form: FormData) {
-  const actor = await requireSuperAdmin();
+export async function setOrganizationStatus(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireMaster();
   const parsed = z
-    .object({ id: z.string().uuid(), status: z.enum(["active", "suspended"]) })
+    .object({ id: uuid, status: z.enum(["active", "suspended"]) })
     .safeParse({ id: form.get("id"), status: form.get("status") });
-  if (!parsed.success) return;
+  if (!parsed.success) return { error: "Clínica inválida." };
 
   const { error } = await createAdminClient()
     .from("organizations")
     .update({ status: parsed.data.status })
     .eq("id", parsed.data.id);
-  if (error) return;
+  if (error) return { error: refusal(error.message, "Não foi possível mudar a situação. Tente de novo.") };
 
   await audit({
     organizationId: parsed.data.id,
@@ -81,38 +96,145 @@ export async function setOrganizationStatus(form: FormData) {
     entity: "organization",
     entityId: parsed.data.id,
   });
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
+  return { ok: undefined };
 }
 
-/* ---------- Escolha da clínica (Super Admin ou quem está em mais de uma equipe) ---------- */
+/** Muda o plano da conta. Nada é apagado: o que passa do limite precisa ser resolvido antes. */
+export async function changePlan(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireMaster();
+  const parsed = z
+    .object({ account: uuid, plan: z.enum(["start", "premium", "alpha"]) })
+    .safeParse({ account: form.get("account"), plan: form.get("plan") });
+  if (!parsed.success) return { error: "Escolha o plano." };
+  const { account, plan } = parsed.data;
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("change_account_plan", { p_account: account, p_plan: plan });
+  if (error) return { error: refusal(error.message, "Não foi possível mudar o plano. Tente de novo.") };
+  const { data: clinics } = await admin.from("organizations").select("id").eq("account_id", account);
+  await Promise.all(
+    (clinics ?? []).map((c) =>
+      audit({
+        organizationId: c.id,
+        actorId: actor.userId,
+        action: "account.plan_changed",
+        entity: "account",
+        entityId: account,
+        meta: { plan },
+      }),
+    ),
+  );
+  revalidatePath("/admin", "layout");
+  return { ok: `Plano mudado para ${PLANS[plan].label}.` };
+}
 
-export async function openClinic(form: FormData) {
+/** Classifica uma pessoa da equipe de qualquer clínica: Alpha, responsável, médico ou atendente. */
+export async function setMemberRole(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireMaster();
+  const parsed = z
+    .object({ org: uuid, user: uuid, role: z.enum(["alpha", "owner", "doctor", "attendant"], { message: "Escolha o papel." }) })
+    .safeParse({ org: form.get("org"), user: form.get("user"), role: form.get("role") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { org, user, role } = parsed.data;
+  const { error } = await createAdminClient().rpc("set_member_role", { p_org: org, p_user: user, p_role: role });
+  if (error) return { error: refusal(error.message, "Não foi possível mudar o papel. Tente de novo.") };
+  await audit({
+    organizationId: org,
+    actorId: actor.userId,
+    action: "member.role_changed",
+    entity: "membership",
+    entityId: user,
+    meta: { role },
+  });
+  revalidatePath("/admin", "layout");
+  return { ok: "Papel salvo." };
+}
+
+/** Entrada do admin master em uma clínica: exige motivo, vale por 8 horas e o banco registra no histórico dela. */
+export async function enterClinic(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireMaster();
+  const parsed = z
+    .object({
+      id: uuid,
+      reason: z.string().trim().min(5, "Escreva o motivo. A clínica consegue ver.").max(300, "Motivo longo demais."),
+    })
+    .safeParse({ id: form.get("id"), reason: form.get("reason") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const now = Date.now();
+  const { error } = await createAdminClient()
+    .from("platform_access")
+    .upsert({
+      user_id: actor.userId,
+      organization_id: parsed.data.id,
+      reason: parsed.data.reason,
+      created_at: new Date(now).toISOString(),
+      expires_at: new Date(now + 8 * 3_600_000).toISOString(),
+    });
+  if (error) return { error: "Não foi possível abrir a clínica. Tente de novo." };
+  await chooseClinic(parsed.data.id);
+  redirect("/painel");
+}
+
+/* ---------- Conta Alpha ---------- */
+
+/** Nova clínica: o Alpha cria na própria conta; o admin master, em qualquer conta Alpha. */
+export async function createClinic(_: FormState, form: FormData): Promise<FormState> {
   const s = await getSession();
   if (!s) redirect("/login");
-  const clinic = s.clinics.find((c) => c.id === form.get("id"));
-  if (!clinic) return;
-  (await cookies()).set(CLINIC_COOKIE, clinic.id, {
+  const account = s.isMaster ? uuid.safeParse(form.get("account")).data : undefined;
+  const target = account ?? s.alphaAccount?.id;
+  if (!target) return { error: "Só conta no plano Alpha pode criar mais clínicas." };
+  const name = clinicName.safeParse(form.get("name"));
+  if (!name.success) return { error: name.error.issues[0].message };
+
+  const { data: orgId, error } = await createAdminClient().rpc("add_clinic", { p_account: target, p_name: name.data });
+  if (error) return { error: refusal(error.message, "Não foi possível criar a clínica. Tente de novo.") };
+  await audit({
+    organizationId: orgId as string,
+    actorId: s.userId,
+    action: "organization.created",
+    entity: "organization",
+    entityId: orgId as string,
+  });
+  revalidatePath("/", "layout");
+  return { ok: "Clínica criada. Abra para conectar o WhatsApp e montar a equipe." };
+}
+
+/* ---------- Escolha da clínica (quem alcança mais de uma) ---------- */
+
+async function chooseClinic(id: string) {
+  (await cookies()).set(CLINIC_COOKIE, id, {
     path: "/",
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     maxAge: 365 * 86_400,
     httpOnly: false, // lido pela tela para perceber a troca feita em outra aba (ClinicGuard)
   });
-  if (s.isSuperAdmin) {
-    // Super Admin vendo dados de uma clínica: fica no histórico dela.
-    await audit({
-      organizationId: clinic.id,
-      actorId: s.userId,
-      action: "organization.entered",
-      entity: "organization",
-      entityId: clinic.id,
-    });
-  }
   revalidatePath("/", "layout");
-  redirect(form.get("to") === "whatsapp" ? "/configuracoes#whatsapp" : "/painel");
+}
+
+export async function openClinic(form: FormData) {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  const clinic = s.clinics.find((c) => c.id === form.get("id"));
+  if (!clinic) return;
+  await chooseClinic(clinic.id);
+  redirect("/painel");
 }
 
 /* ---------- Clínica ---------- */
+
+const undoInvite = (userId: string) => createAdminClient().auth.admin.deleteUser(userId);
+
+/** Papel de alguém da equipe. Alpha da conta fica de fora: só o admin master mexe no acesso dele. */
+async function manageableRole(orgId: string, userId: string): Promise<Role | null> {
+  const admin = createAdminClient();
+  const [{ data: target }, { data: alpha, error }] = await Promise.all([
+    admin.from("memberships").select("role").eq("organization_id", orgId).eq("user_id", userId).maybeSingle(),
+    admin.from("account_members").select("user_id").eq("user_id", userId).maybeSingle(),
+  ]);
+  return alpha || error ? null : ((target?.role as Role | undefined) ?? null);
+}
 
 export async function inviteMember(_: FormState, form: FormData): Promise<FormState> {
   const s = await requireOrgSession("team:manage");
@@ -120,11 +242,11 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
     .object({
       email: z.string().trim().toLowerCase().email("E-mail inválido."),
       name: z.string().trim().min(2, "Informe o nome.").max(120),
-      role: z.enum(["admin", "attendant"]),
+      role: z.enum(["owner", "doctor", "attendant"]),
     })
     .safeParse({ email: form.get("email"), name: form.get("name"), role: form.get("role") });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  if (!assignableRoles(s.role).includes(parsed.data.role)) {
+  if (!assignableRoles(s.role, s.access === "alpha").includes(parsed.data.role)) {
     return { error: "Você não pode atribuir esse papel." };
   }
 
@@ -134,7 +256,7 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
     .from("memberships")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", s.org.id);
-  if ((count ?? 0) >= PLAN_SEATS[s.org.plan])
+  if ((count ?? 0) >= PLANS[s.org.plan].seats)
     return { error: "Limite de usuários do plano atingido. Remova alguém ou mude de plano." };
 
   const invited = await inviteOrLink(
@@ -148,14 +270,14 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
     .from("memberships")
     .insert({ organization_id: s.org.id, user_id: invited.userId, role: parsed.data.role });
   if (error) {
-    if (invited.mode !== "existing") await admin.auth.admin.deleteUser(invited.userId);
+    if (invited.mode !== "existing") await undoInvite(invited.userId);
     return {
       error:
-        error.code === "23505"
+        error.message.includes("organization_id_user_id")
           ? "Essa pessoa já faz parte da equipe."
           : error.message.includes("seat_limit_reached")
             ? "Limite de usuários do plano atingido. Remova alguém ou mude de plano."
-            : "Não foi possível adicionar a pessoa.",
+            : refusal(error.message, "Não foi possível adicionar a pessoa."),
     };
   }
 
@@ -177,15 +299,9 @@ export async function removeMember(form: FormData) {
   if (!userId.success || userId.data === s.userId) return;
 
   const admin = createAdminClient();
-  const { data: target } = await admin
-    .from("memberships")
-    .select("role")
-    .eq("organization_id", s.org.id)
-    .eq("user_id", userId.data)
-    .maybeSingle();
-  if (!target) return;
+  const target = await manageableRole(s.org.id, userId.data);
   // Só remove quem está abaixo na hierarquia.
-  if (!assignableRoles(s.role).includes(target.role)) return;
+  if (!target || !managesRole(s.role, target, s.access === "alpha")) return;
 
   const { error } = await admin.from("memberships").delete().eq("organization_id", s.org.id).eq("user_id", userId.data);
   if (error) return;
@@ -207,14 +323,9 @@ export async function memberAccessLink(_: FormState, form: FormData): Promise<Fo
   if (!userId.success || userId.data === s.userId) return { error: "Pessoa inválida." };
 
   const admin = createAdminClient();
-  const { data: target } = await admin
-    .from("memberships")
-    .select("role")
-    .eq("organization_id", s.org.id)
-    .eq("user_id", userId.data)
-    .maybeSingle();
+  const target = await manageableRole(s.org.id, userId.data);
   // Só para quem está abaixo na hierarquia e na mesma clínica.
-  if (!target || !assignableRoles(s.role).includes(target.role)) return { error: "Você não pode fazer isso." };
+  if (!target || !managesRole(s.role, target, s.access === "alpha")) return { error: "Você não pode fazer isso." };
 
   const { data: u } = await admin.auth.admin.getUserById(userId.data);
   const email = u.user?.email;

@@ -125,7 +125,7 @@ export async function scheduleMessage(_: FormState, form: FormData): Promise<For
 
   if (form.get("scheduled")) {
     const which = uuid.safeParse(form.get("scheduled"));
-    if (!which.success) return { error: "Mensagem agendada não encontrada." };
+    if (!which.success || !(await canReachScheduled(which.data))) return { error: "Mensagem agendada não encontrada." };
     const { data, error } = await admin
       .from("scheduled_messages")
       .update({ ...row, status: "agendada" })
@@ -159,7 +159,7 @@ export async function scheduleMessage(_: FormState, form: FormData): Promise<For
 export async function cancelScheduled(form: FormData) {
   const s = await requireOrgSession("inbox:reply");
   const id = uuid.safeParse(form.get("scheduled"));
-  if (!id.success) return;
+  if (!id.success || !(await canReachScheduled(id.data))) return;
   await createAdminClient()
     .from("scheduled_messages")
     .update({ status: "cancelada" })
@@ -167,6 +167,12 @@ export async function cancelScheduled(form: FormData) {
     .eq("id", id.data)
     .in("status", ["agendada", "falhou"]);
   done();
+}
+
+/** Leitura com a sessão do usuário: o RLS diz se a mensagem agendada é da clínica e de uma conversa que ele alcança. */
+async function canReachScheduled(id: string) {
+  const { data } = await (await createClient()).from("scheduled_messages").select("id").eq("id", id).maybeSingle();
+  return Boolean(data);
 }
 
 async function updateConversation(orgId: string, id: string, patch: Record<string, unknown>) {
@@ -181,7 +187,7 @@ async function updateConversation(orgId: string, id: string, patch: Record<strin
 }
 
 export async function assignConversation(form: FormData) {
-  const s = await requireOrgSession("inbox:reply");
+  const s = await requireOrgSession("inbox:assign");
   const id = uuid.safeParse(form.get("id"));
   const raw = form.get("assignee");
   const to = raw === "" || raw === "none" ? null : uuid.safeParse(raw).data;
@@ -191,7 +197,7 @@ export async function assignConversation(form: FormData) {
 }
 
 export async function takeConversation(form: FormData) {
-  const s = await requireOrgSession("inbox:reply");
+  const s = await requireOrgSession("inbox:assign");
   const id = uuid.safeParse(form.get("id"));
   if (!id.success) return;
   await updateConversation(s.org.id, id.data, { assignee_id: s.userId });

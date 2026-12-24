@@ -145,7 +145,7 @@ export const settingsForm = z
     open_hour: hour(0, 23),
     close_hour: hour(1, 24),
     weekend: z.boolean(),
-    monthly_limit: z.coerce.number().int().min(1, "Limite inválido.").max(20_000, "Use no máximo 20.000 respostas."),
+    monthly_limit: z.coerce.number().int().min(1, "Limite inválido.").max(2_000, "Use no máximo 2.000 respostas."),
   })
   .refine((v) => v.open_hour < v.close_hour, "O horário de início precisa ser antes do fim.");
 

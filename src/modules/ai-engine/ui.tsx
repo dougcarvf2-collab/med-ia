@@ -95,7 +95,7 @@ export function AssistantCard({
               key={s.clinic_info}
             />
           </FormField>
-          {number("monthly_limit", "Máximo de respostas por mês", 1, 20000)}
+          {number("monthly_limit", "Máximo de respostas por mês", 1, 2000)}
         </Form>
         <p className="text-xs text-muted-foreground">
           Neste mês: {usage.replies.toLocaleString("pt-BR")} respostas, cerca de US${" "}

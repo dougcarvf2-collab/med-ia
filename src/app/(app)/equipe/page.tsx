@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { requireOrgSession } from "@/core/auth/session";
+import { createAdminClient } from "@/infrastructure/supabase/admin";
 import { createClient } from "@/infrastructure/supabase/server";
 import { inviteMember, memberAccessLink, removeMember } from "@/core/organizations/actions";
-import { PLAN_SEATS, ROLE_LABEL, assignableRoles, can, type Role } from "@/core/permissions";
+import { PLANS, ROLE_LABEL, assignableRoles, can, managesRole, type Role } from "@/core/permissions";
 import { Alert } from "@/shared/ui/alert";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
+import { cn } from "@/shared/ui/cn";
 import { Field, Form } from "@/shared/ui/form";
 import { FormField, NativeSelect } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/page-parts";
@@ -29,15 +31,23 @@ export default async function TeamPage() {
     role: Role;
     profiles: { full_name: string | null } | null;
   }[];
-  const limit = PLAN_SEATS[s.org.plan];
+  const limit = PLANS[s.org.plan].seats;
+  const full = rows.length >= limit;
   const manage = can(s.role, "team:manage");
-  const roles = assignableRoles(s.role);
+  const alpha = s.access === "alpha";
+  const roles = assignableRoles(s.role, alpha);
+  // Quem é Alpha só o servidor lê; o acesso dele é cuidado pelo admin master.
+  const { data: alphas } =
+    s.org.plan === "alpha" && rows.length
+      ? await createAdminClient().from("account_members").select("user_id").in("user_id", rows.map((r) => r.user_id))
+      : { data: [] };
+  const alphaIds = new Set((alphas ?? []).map((a) => a.user_id));
 
   return (
     <>
       <PageHeader
         title="Equipe"
-        description={`${rows.length} de ${limit} usuários no plano ${s.org.plan === "start" ? "Start" : "Professional"}`}
+        description={`${rows.length} de ${limit} usuários no plano ${PLANS[s.org.plan].label}`}
       />
       <Card className="overflow-hidden">
         <Table>
@@ -63,10 +73,10 @@ export default async function TeamPage() {
                   </div>
                 </Td>
                 <Td>
-                  <Badge tone={m.role === "attendant" ? "" : "br"}>{ROLE_LABEL[m.role]}</Badge>
+                  <Badge tone={m.role === "attendant" ? "" : "br"}>{alphaIds.has(m.user_id) ? "Alpha" : ROLE_LABEL[m.role]}</Badge>
                 </Td>
                 <Td>
-                  {manage && m.user_id !== s.userId && assignableRoles(s.role).includes(m.role) && (
+                  {manage && m.user_id !== s.userId && !alphaIds.has(m.user_id) && managesRole(s.role, m.role, alpha) && (
                     <div className="flex flex-wrap items-start justify-end gap-2">
                       <Form
                         action={memberAccessLink}
@@ -95,16 +105,17 @@ export default async function TeamPage() {
         <Card className="w-full max-w-2xl">
           <CardHeader title="Convidar pessoa" />
           <CardContent>
-            {rows.length >= limit ? (
-              <Alert role="status" tone="err">
-                Limite de usuários do plano atingido.
-              </Alert>
-            ) : (
-              <Form action={inviteMember} submit="Convidar">
+            {/* O formulário continua na página ao completar as vagas: é nele que aparece o link do último convite. */}
+            <Form action={inviteMember} submit="Convidar" submitClassName={cn(full && "hidden")}>
+              {full ? (
+                <Alert role="status" tone="err">
+                  Limite de usuários do plano atingido.
+                </Alert>
+              ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Nome" name="name" />
                   <Field label="E-mail" name="email" type="email" autoComplete="off" />
-                  <FormField label="Papel">
+                  <FormField label="Papel" hint="médico vê só a agenda e as conversas dele">
                     <NativeSelect name="role" defaultValue="attendant">
                       {roles.map((r) => (
                         <option key={r} value={r}>
@@ -114,8 +125,8 @@ export default async function TeamPage() {
                     </NativeSelect>
                   </FormField>
                 </div>
-              </Form>
-            )}
+              )}
+            </Form>
           </CardContent>
         </Card>
       )}

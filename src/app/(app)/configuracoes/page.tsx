@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { platformEntries } from "@/core/organizations/queries";
 import { renameOrganization } from "@/core/organizations/actions";
-import { can } from "@/core/permissions";
+import { PLANS, can } from "@/core/permissions";
 import { siteUrl } from "@/core/site-url";
 import { assistantSettings } from "@/modules/ai-engine/queries";
 import { disconnectWhatsApp, saveWhatsAppAccount } from "@/modules/atendimento/actions";
@@ -25,11 +26,12 @@ export default async function SettingsPage() {
   const s = await requireOrgSession("settings:edit");
   const manageWa = can(s.role, "whatsapp:manage");
   const db = createAdminClient();
-  const [wa, base, { web }, assistant] = await Promise.all([
+  const [wa, base, { web }, assistant, entries] = await Promise.all([
     whatsappAccount(s.org.id),
     siteUrl(),
     whatsappChannel(db, s.org.id),
     assistantSettings(db, s.org.id),
+    platformEntries(s.org.id),
   ]);
   const paired = Boolean(web?.paired_at);
   return (
@@ -38,7 +40,7 @@ export default async function SettingsPage() {
       <Card>
         <CardHeader
           title="Clínica"
-          description={`Plano ${s.org.plan === "start" ? "Start" : "Professional"}. Para mudar de plano, fale com a equipe MED.IA.`}
+          description={`Plano ${PLANS[s.org.plan].label}. Para mudar de plano, fale com a equipe MED.IA.`}
         />
         <CardContent>
           <Form action={renameOrganization} submit="Salvar">
@@ -47,7 +49,7 @@ export default async function SettingsPage() {
         </CardContent>
       </Card>
       {manageWa && <WhatsAppWebCard web={web} />}
-      {can(s.role, "ai:manage") && (
+      {can(s.role, "ai:manage") && PLANS[s.org.plan].ai && (
         <Card id="assistente" className="scroll-mt-20">
           <CardHeader
             title="Assistente virtual (IA)"
@@ -133,6 +135,32 @@ export default async function SettingsPage() {
           </details>
         </Card>
       )}
+      <Card>
+        <CardHeader
+          title="Acessos da equipe MED.IA"
+          description="Quando alguém da administração do MED.IA abre esta clínica, a data e o motivo ficam aqui."
+        />
+        <CardContent>
+          {entries.length === 0 ? (
+            <p className="text-muted-foreground">Nenhum acesso até agora.</p>
+          ) : (
+            <ul className="flex flex-col divide-y">
+              {entries.map((e) => (
+                <li key={e.id} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:gap-4">
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    {new Date(e.created_at).toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{e.reason ?? "Motivo não registrado"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

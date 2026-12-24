@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgSession } from "@/core/auth/session";
+import { can } from "@/core/permissions";
 import { listAppointments, type Appointment } from "@/modules/agenda/queries";
 import { setAppointmentStatus } from "@/modules/agenda/actions";
 import {
@@ -17,7 +18,7 @@ import {
   weekStart,
 } from "@/modules/agenda/schema";
 import { Avatar } from "@/shared/ui/avatar";
-import { TONE_FILL, TONE_SOFT, type Tone } from "@/shared/ui/badge";
+import { Badge, TONE_FILL, TONE_SOFT, type Tone } from "@/shared/ui/badge";
 import { buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/ui/cn";
@@ -36,6 +37,7 @@ function href(day: string, view: "dia" | "semana") {
 
 export default async function AgendaPage({ searchParams }: { searchParams: SP }) {
   const s = await requireOrgSession("agenda:view");
+  const edit = can(s.role, "agenda:edit");
   const raw = await searchParams;
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
   const view = one("ver") === "semana" ? "semana" : "dia";
@@ -82,9 +84,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
             { href: href(day, "semana"), label: "Semana", active: view === "semana" },
           ]}
         />
-        <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
-          <Icon name="plus" /> Novo horário
-        </Link>
+        {edit && (
+          <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
+            <Icon name="plus" /> Novo horário
+          </Link>
+        )}
       </PageHeader>
 
       <StatGrid>
@@ -101,17 +105,19 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
               icon="cal"
               title="Nenhum horário neste dia"
               action={
-                <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
-                  <Icon name="plus" /> Novo horário
-                </Link>
+                edit && (
+                  <Link href={`/agenda/novo?dia=${day}`} className={buttonVariants()}>
+                    <Icon name="plus" /> Novo horário
+                  </Link>
+                )
               }
             >
-              Marque um horário para um contato da clínica.
+              {edit ? "Marque um horário para um contato da clínica." : "Os horários marcados com você aparecem aqui."}
             </EmptyState>
           ) : (
             <ul className="divide-y">
               {items.map((a) => (
-                <ApptRow key={a.id} a={a} />
+                <ApptRow key={a.id} a={a} edit={edit} />
               ))}
             </ul>
           )}
@@ -166,7 +172,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: SP })
   );
 }
 
-function ApptRow({ a }: { a: Appointment }) {
+function ApptRow({ a, edit }: { a: Appointment; edit: boolean }) {
   const tone = APPT_STATUS_TONE[a.status] as Tone;
   const canceled = a.status === "cancelado";
   return (
@@ -190,16 +196,20 @@ function ApptRow({ a }: { a: Appointment }) {
           {a.notes ? ` · ${a.notes}` : ""}
         </span>
       </div>
-      <AutoSubmitSelect
-        action={setAppointmentStatus}
-        hidden={{ id: a.id }}
-        name="status"
-        value={a.status}
-        options={STATUS_OPTIONS}
-        label={`Situação do horário de ${a.contact.name}`}
-        className="w-full shrink-0 sm:w-56"
-        selectClassName={cn("h-9 border-transparent font-medium shadow-none", TONE_SOFT[tone])}
-      />
+      {edit ? (
+        <AutoSubmitSelect
+          action={setAppointmentStatus}
+          hidden={{ id: a.id }}
+          name="status"
+          value={a.status}
+          options={STATUS_OPTIONS}
+          label={`Situação do horário de ${a.contact.name}`}
+          className="w-full shrink-0 sm:w-56"
+          selectClassName={cn("h-9 border-transparent font-medium shadow-none", TONE_SOFT[tone])}
+        />
+      ) : (
+        <Badge tone={tone}>{APPT_STATUS_LABEL[a.status]}</Badge>
+      )}
     </li>
   );
 }

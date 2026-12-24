@@ -6,7 +6,7 @@ Comparação do que está no ar (https://med-ia-neon.vercel.app) com os requisit
 | Requisito | Situação | Observação |
 |---|---|---|
 | Login e recuperação de senha | ✅ Feito | Convites do painel do Supabase também funcionam (sessão no fragmento do link). |
-| Organizações e usuários | ✅ Feito | Super Admin cria clínica e convida o responsável; papéis owner, admin, atendente; limite Start 2 / Professional 5 (o 5 é suposição). |
+| Organizações e usuários | ✅ Feito | Admin master cria a conta e convida o responsável; planos Start, Premium e Alpha; papéis Alpha, Responsável, Médico e Atendente (migração 0013). "Administrador" é o papel antigo, até ser classificado. |
 | Permissões e isolamento | ✅ Feito | RLS em todas as tabelas. Teste `crm.sql` passou no PostgreSQL local; no Supabase de produção ainda não rodou (aprovação pendente). |
 | Contatos (CRM) | ✅ Feito | Criar, editar, buscar por nome/telefone, filtrar por situação e etiqueta, histórico automático e anotações. |
 | Painel | 🟡 Parcial | Indicadores de contatos prontos. "Pendentes" e "horários do dia" dependem das Etapas 06 e 08. |

@@ -3,8 +3,8 @@ begin;
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a-owner@teste.local');
-insert into public.organizations (id, name) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Clinica A'), ('bbbbbbbb-0000-0000-0000-000000000001', 'Clinica B');
+insert into public.organizations (id, name, plan) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Clinica A', 'premium'), ('bbbbbbbb-0000-0000-0000-000000000001', 'Clinica B', 'premium');
 insert into public.memberships (organization_id, user_id, role) values
   ('aaaaaaaa-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'owner');
 insert into public.whatsapp_web_connections (organization_id, mode, paired_at, phone, state) values

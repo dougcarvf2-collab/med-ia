@@ -1,5 +1,5 @@
--- Teste da agenda do celular, das etiquetas ligadas ao contato e do Super Admin nas clínicas.
--- Rode depois das migrações 0001 a 0011. Termina em ROLLBACK. Falha = "FALHOU: ...".
+-- Teste da agenda do celular, das etiquetas ligadas ao contato e do admin master nas clínicas.
+-- Rode depois das migrações 0001 a 0013. Termina em ROLLBACK. Falha = "FALHOU: ...".
 begin;
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@teste.local'),
@@ -85,11 +85,19 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
 do $$
 begin
+  if exists (select 1 from public.contacts) then raise exception 'FALHOU: admin master leu contatos sem informar o motivo'; end if;
+end $$;
+reset role;
+insert into public.platform_access (user_id, organization_id, reason)
+  select '00000000-0000-0000-0000-0000000000c1', id, 'Suporte de teste' from public.organizations where name like 'Clinica _';
+set local role authenticated;
+do $$
+begin
   if (select count(distinct organization_id) from public.contacts where organization_id in
        ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001')) <> 2 then
-    raise exception 'FALHOU: Super Admin não abre as clínicas'; end if;
+    raise exception 'FALHOU: admin master não abre as clínicas'; end if;
   if exists (select 1 from public.contacts where organization_id = 'cccccccc-0000-0000-0000-000000000001') then
-    raise exception 'FALHOU: Super Admin leu clínica suspensa'; end if;
+    raise exception 'FALHOU: admin master leu clínica suspensa'; end if;
 end $$;
 reset role;
 select 'OK' as resultado;

@@ -10,20 +10,25 @@ export type SessionContext = {
   userId: string;
   email: string;
   fullName: string;
-  isSuperAdmin: boolean;
+  /** Admin master: equipe MED.IA, cuida de todas as contas. */
+  isMaster: boolean;
+  /** Conta em que a pessoa é Alpha: abre todas as clínicas dela. */
+  alphaAccount: { id: string; name: string } | null;
   org: { id: string; name: string; plan: Plan } | null;
   role: Role | null;
   products: string[];
-  /** Clínicas que a pessoa pode abrir: as dela e, para o Super Admin, todas as ativas. */
+  /** Clínicas que a pessoa pode abrir agora: a dela, as da conta (Alpha) e as com acesso em vigor (admin master). */
   clinics: { id: string; name: string }[];
-  /** Super Admin em uma clínica da qual não faz parte: não entra como responsável pelas conversas. */
+  /** Alpha ou admin master em clínica da qual não faz parte da equipe: não entra como responsável pelas conversas. */
   visiting: boolean;
+  /** Com que acesso está na clínica aberta: da equipe, Alpha da conta ou admin master em um cliente. */
+  access: "team" | "alpha" | "master";
 };
 
 type Org = { id: string; name: string; plan: Plan };
 
 /**
- * Quem está logado, em qual clínica e com qual papel. Uma consulta por requisição.
+ * Quem está logado, em qual clínica e com qual papel. Uma leitura por requisição.
  * A clínica escolhida vem do cookie, mas só vale se a pessoa tiver acesso a ela (conferido aqui e no RLS).
  */
 export const getSession = cache(async (): Promise<SessionContext | null> => {
@@ -33,33 +38,48 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: memberships }] = await Promise.all([
+  const [{ data: profile }, { data: memberships }, { data: alpha }] = await Promise.all([
     supabase.from("profiles").select("full_name,is_super_admin").eq("id", user.id).single(),
     supabase
       .from("memberships")
       .select("role, organizations!inner(id,name,plan,status)")
       .eq("user_id", user.id)
-      .eq("organizations.status", "active")
-      .order("created_at"),
+      .eq("organizations.status", "active"),
+    supabase
+      .from("account_members")
+      .select("accounts!inner(id,name,plan)")
+      .eq("user_id", user.id)
+      .eq("accounts.plan", "alpha")
+      .maybeSingle(),
   ]);
 
   const mine = (memberships ?? []).map((m) => ({ ...(m.organizations as unknown as Org), role: m.role as Role }));
-  const isSuperAdmin = profile?.is_super_admin ?? false;
-  let all: Org[] = mine;
-  if (isSuperAdmin) {
-    const { data } = await supabase
-      .from("organizations")
-      .select("id,name,plan")
-      .eq("status", "active")
-      .order("name")
-      .limit(500);
-    all = (data ?? []) as Org[];
-  }
+  const isMaster = profile?.is_super_admin ?? false;
+  const account = alpha?.accounts as unknown as { id: string; name: string } | undefined;
+  const [{ data: network }, { data: entered }] = await Promise.all([
+    account
+      ? supabase.from("organizations").select("id,name,plan").eq("account_id", account.id).eq("status", "active").order("name").limit(500)
+      : { data: [] },
+    isMaster
+      ? supabase
+          .from("platform_access")
+          .select("organizations!inner(id,name,plan,status)")
+          .eq("user_id", user.id)
+          .eq("organizations.status", "active")
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+      : { data: [] },
+  ]);
+  const inNetwork = (network ?? []) as Org[];
+  const visits = (entered ?? []).map((v) => v.organizations as unknown as Org);
+  const all = [...new Map([...mine, ...inNetwork, ...visits].map((o) => [o.id, o])).values()];
+
   const chosen = (await cookies()).get(CLINIC_COOKIE)?.value;
-  const own = mine.find((o) => o.id === chosen);
-  const visited = own ? undefined : isSuperAdmin ? all.find((o) => o.id === chosen) : undefined;
-  const org: Org | null = own ?? visited ?? mine[0] ?? null;
-  const role: Role | null = visited ? "owner" : ((own ?? mine[0])?.role ?? null);
+  // Sem escolha, o admin master que não é da equipe de nenhuma clínica vai para o painel dele, não para um cliente.
+  const org: Org | null = all.find((o) => o.id === chosen) ?? mine[0] ?? inNetwork[0] ?? null;
+  const member = mine.find((o) => o.id === org?.id);
+  const isAlphaHere = inNetwork.some((o) => o.id === org?.id);
+  const role: Role | null = org ? (isAlphaHere || !member ? "owner" : member.role) : null;
   let products: string[] = [];
   if (org) {
     const { data } = await supabase
@@ -74,12 +94,14 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     userId: user.id,
     email: user.email ?? "",
     fullName: profile?.full_name ?? user.email ?? "",
-    isSuperAdmin,
+    isMaster,
+    alphaAccount: account ?? null,
     org: org ? { id: org.id, name: org.name, plan: org.plan } : null,
     role,
     products,
     clinics: all.map(({ id, name }) => ({ id, name })),
-    visiting: Boolean(visited),
+    visiting: Boolean(org) && !member,
+    access: isAlphaHere ? "alpha" : member || !org ? "team" : "master",
   };
 });
 
@@ -87,15 +109,23 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
 export async function requireOrgSession(permission?: Permission) {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!s.org || !s.role) redirect(s.isSuperAdmin ? "/admin" : "/sem-acesso");
+  if (!s.org || !s.role) redirect(s.isMaster ? "/admin" : s.alphaAccount ? "/clinicas" : "/sem-acesso");
   if (permission && !can(s.role, permission)) redirect("/painel");
   return s as SessionContext & { org: NonNullable<SessionContext["org"]>; role: Role };
 }
 
-/** Páginas da equipe central. */
-export async function requireSuperAdmin() {
+/** Páginas do admin master (equipe MED.IA). */
+export async function requireMaster() {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!s.isSuperAdmin) redirect("/painel");
+  if (!s.isMaster) redirect("/painel");
   return s;
+}
+
+/** Páginas da conta Alpha. */
+export async function requireAlpha() {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  if (!s.alphaAccount) redirect("/painel");
+  return s as SessionContext & { alphaAccount: NonNullable<SessionContext["alphaAccount"]> };
 }

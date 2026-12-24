@@ -26,7 +26,7 @@ function hrefFor(f: Partial<BoardFilters>) {
 }
 
 export default async function BoardPage({ searchParams }: { searchParams: SP }) {
-  const s = await requireOrgSession("crm:view");
+  const s = await requireOrgSession("crm:edit");
   const raw = await searchParams;
   const one = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]);
   const f = boardFilters.parse({ q: one("q") ?? "", tag: one("tag") || undefined, source: one("origem") || undefined });
